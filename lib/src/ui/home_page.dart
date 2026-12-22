@@ -46,6 +46,7 @@ class _Sidebar extends StatelessWidget {
             child: Text('Version Checker', style: theme.textTheme.titleLarge),
           ),
           _ConnectionCard(state: state),
+          if (!state.isRemote) _VulnSwitch(state: state),
           const SizedBox(height: 8),
           Expanded(
             child: ListView(
@@ -54,8 +55,7 @@ class _Sidebar extends StatelessWidget {
                 _SourceTile(
                   title: 'すべて',
                   subtitle: _countsText(
-                    state.total(PackageStatus.outdated) +
-                        state.total(PackageStatus.endOfLife),
+                    state.attentionTotal,
                     state.total(null),
                   ),
                   selected: state.selectedSourceId == null,
@@ -71,8 +71,7 @@ class _Sidebar extends StatelessWidget {
                       LoadState.loading => '調べています…',
                       LoadState.failed => '失敗しました',
                       LoadState.done => _countsText(
-                        s.count(PackageStatus.outdated) +
-                            s.count(PackageStatus.endOfLife),
+                        s.attention,
                         s.packages.length,
                       ),
                     },
@@ -294,8 +293,11 @@ class _Main extends StatelessWidget {
               ),
               SegmentedButton<StatusFilter>(
                 showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: StatusFilter.all, label: Text('すべて')),
+                segments: [
+                  const ButtonSegment(
+                    value: StatusFilter.all,
+                    label: Text('すべて'),
+                  ),
                   ButtonSegment(
                     value: StatusFilter.needsAttention,
                     label: Text('要対応'),
@@ -309,6 +311,11 @@ class _Main extends StatelessWidget {
                     label: Text('サポート終了'),
                   ),
                   ButtonSegment(value: StatusFilter.unknown, label: Text('不明')),
+                  if (state.hasVulnData)
+                    const ButtonSegment(
+                      value: StatusFilter.vulnerable,
+                      label: Text('脆弱性'),
+                    ),
                 ],
                 selected: {state.filter},
                 onSelectionChanged: (s) => state.setFilter(s.first),
@@ -323,6 +330,12 @@ class _Main extends StatelessWidget {
             (s) => s.state == LoadState.failed,
           ))
             _ErrorBox(message: '${s.source.label}: ${s.error}'),
+        for (final s in state.sources.where(
+          (s) =>
+              s.vulnError != null &&
+              (selected == null || s.source.id == selected.source.id),
+        ))
+          _ErrorBox(message: '${s.source.label}: ${s.vulnError}'),
         const SizedBox(height: 8),
         _HeaderRow(showSource: showSource),
         const Divider(height: 1),
@@ -359,7 +372,7 @@ class _Main extends StatelessWidget {
   }
 
   static void _copyTable(BuildContext context, List<PackageRow> rows) {
-    final b = StringBuffer('ソース\t名前\t入っている版\t最新版\t状態\n');
+    final b = StringBuffer('ソース\t名前\t入っている版\t最新版\t状態\t脆弱性\n');
     for (final r in rows) {
       final p = r.package;
       b.writeln(
@@ -369,6 +382,7 @@ class _Main extends StatelessWidget {
           p.installed,
           p.latest ?? '',
           statusLabel(p.status),
+          p.vulns.map((v) => '${v.id}(${v.severity.label})').join(' '),
         ].join('\t'),
       );
     }
@@ -379,7 +393,7 @@ class _Main extends StatelessWidget {
 }
 
 const _nameFlex = 4, _sourceFlex = 2, _versionFlex = 3;
-const _statusWidth = 120.0, _actionWidth = 48.0;
+const _statusWidth = 120.0, _vulnWidth = 150.0, _actionWidth = 48.0;
 
 class _HeaderRow extends StatelessWidget {
   const _HeaderRow({required this.showSource});
@@ -413,6 +427,10 @@ class _HeaderRow extends StatelessWidget {
           SizedBox(
             width: _statusWidth,
             child: Text('状態', style: style),
+          ),
+          SizedBox(
+            width: _vulnWidth,
+            child: Text('脆弱性', style: style),
           ),
           const SizedBox(width: _actionWidth),
         ],
@@ -487,6 +505,13 @@ class _PackageRowView extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: _StatusBadge(status: p.status),
+            ),
+          ),
+          SizedBox(
+            width: _vulnWidth,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: p.vulnerable ? _VulnBadge(package: p) : null,
             ),
           ),
           SizedBox(
@@ -636,3 +661,238 @@ class _ConnectError extends StatelessWidget {
     );
   }
 }
+
+// ---------------------------------------------------------------- 脆弱性
+
+/// 「脆弱性も調べる」のスイッチ。入れるときは、何を送るかを説明して確かめる。
+class _VulnSwitch extends StatelessWidget {
+  const _VulnSwitch({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('脆弱性も調べる'),
+                Text('OSV.dev に問い合わせます', style: small),
+              ],
+            ),
+          ),
+          Switch(
+            value: state.vulnsEnabled,
+            onChanged: state.isLoading
+                ? null
+                : (on) async {
+                    if (on && !await _confirm(context)) return;
+                    await state.setVulns(on);
+                  },
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<bool> _confirm(BuildContext context) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('脆弱性も調べますか？'),
+          content: const SizedBox(
+            width: 440,
+            child: Text(
+              '入っているパッケージの名前と版を、脆弱性データベース OSV.dev（Google が運営）に送って照らし合わせます。'
+              'この PC に何が入っているかが OSV.dev に伝わります。\n\n'
+              '対象: npm・pip・RubyGems・cargo・apt（Debian・Ubuntu）・Go・Node.js 本体。'
+              'Debian・Ubuntu は HIGH 以上だけを表示します。\n\n'
+              '何も送りたくないときは、サーバー（version_checker serve --vulns offline）で'
+              'データを落として調べ、その結果を見てください。',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('やめる'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('送って調べる'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+}
+
+String severityLabel(Severity s) => s == Severity.unknown ? '不明' : s.label;
+
+(Color, Color) _severityColors(BuildContext context, Severity s) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return switch (s) {
+    Severity.critical => (Colors.white, const Color(0xFF8E1B12)),
+    Severity.high => (Colors.white, const Color(0xFFC4321F)),
+    Severity.medium => (
+      dark ? const Color(0xFFFFC46B) : const Color(0xFF8A4B00),
+      dark ? const Color(0xFF4A3305) : const Color(0xFFFFEBCC),
+    ),
+    Severity.low || Severity.unknown => (
+      Theme.of(context).colorScheme.onSurfaceVariant,
+      Theme.of(context).colorScheme.surfaceContainerHighest,
+    ),
+  };
+}
+
+/// 行に付ける脆弱性の印。押すと一覧を出す。
+class _VulnBadge extends StatelessWidget {
+  const _VulnBadge({required this.package});
+  final PackageInfo package;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = package;
+    final worst = p.worstSeverity!;
+    final (fg, bg) = _severityColors(context, worst);
+    return Tooltip(
+      message: [
+        for (final v in p.vulns.take(5))
+          '${v.id}（${severityLabel(v.severity)}）',
+        if (p.vulns.length > 5) 'ほか ${p.vulns.length - 5} 件',
+        if (p.hasUnfixedVuln) 'まだ直っていないものがあります',
+      ].join('\n'),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(4),
+        onTap: () => showVulnDialog(context, p),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.shield_outlined, size: 13, color: fg),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  '${p.vulns.length} · ${severityLabel(worst)}',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (p.hasUnfixedVuln) ...[
+                const SizedBox(width: 2),
+                Text(
+                  '!',
+                  style: TextStyle(color: fg, fontWeight: FontWeight.w800),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 脆弱性の一覧。
+Future<void> showVulnDialog(BuildContext context, PackageInfo p) => showDialog(
+  context: context,
+  builder: (context) {
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return AlertDialog(
+      title: Text('${p.name} ${p.installed} の脆弱性（${p.vulns.length} 件）'),
+      content: SizedBox(
+        width: 640,
+        height: 440,
+        child: ListView.separated(
+          itemCount: p.vulns.length,
+          separatorBuilder: (_, _) => const Divider(height: 16),
+          itemBuilder: (context, i) {
+            final v = p.vulns[i];
+            final (fg, bg) = _severityColors(context, v.severity);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: bg,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        severityLabel(v.severity),
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SelectableText(
+                        v.id,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Text(
+                      v.fixed == null ? 'まだ直っていない' : '${v.fixed} で直った',
+                      style: small,
+                    ),
+                  ],
+                ),
+                if (v.summary != null) ...[
+                  const SizedBox(height: 4),
+                  SelectableText(v.summary!),
+                ],
+                const SizedBox(height: 2),
+                SelectableText(
+                  [
+                    if (v.aliases.isNotEmpty) v.aliases.join(', '),
+                    v.url,
+                  ].join(' · '),
+                  style: small,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Clipboard.setData(
+              ClipboardData(text: p.vulns.map((v) => v.id).join('\n')),
+            );
+            Navigator.pop(context);
+          },
+          child: const Text('ID をコピー'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('閉じる'),
+        ),
+      ],
+    );
+  },
+);

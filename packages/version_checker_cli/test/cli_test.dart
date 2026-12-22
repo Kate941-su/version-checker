@@ -54,6 +54,10 @@ class FakeBackend implements VersionBackend {
           installed: '5.1',
           latest: '5.1',
           outdated: false,
+          vulns: [
+            Vulnerability(id: 'V-1', severity: Severity.critical),
+            Vulnerability(id: 'V-2', severity: Severity.high, fixed: '5.2'),
+          ],
         ),
         PackageInfo(name: 'my "app"', installed: '1.0'),
       ],
@@ -69,7 +73,7 @@ void main() {
         args,
         out: out,
         err: err,
-        localBackend: () async => FakeBackend(),
+        localBackend: (_) async => FakeBackend(),
       );
       return (code, out.toString(), err.toString());
     }
@@ -96,8 +100,8 @@ void main() {
       expect(code, 0);
       final j = jsonDecode(out) as Map<String, dynamic>;
       final pkgs = (j['sources'] as List).single['packages'] as List;
-      expect(pkgs.map((p) => p['name']), ['curl']);
-      expect(pkgs.single['upgradeCommand'], contains('curl'));
+      expect(pkgs.map((p) => p['name']), ['curl', 'bash'], reason: '脆弱性ありも要対応');
+      expect(pkgs.first['upgradeCommand'], contains('curl'));
     });
 
     test('CSV は引用符を逃がす', () async {
@@ -133,6 +137,46 @@ void main() {
       expect(out, contains('いいえ'));
       final (_, json, _) = await run(['sources', '--json']);
       expect((jsonDecode(json) as List).length, 3);
+    });
+
+    test('脆弱性: 絞り込み・表・CSV', () async {
+      final (_, table, _) = await run([
+        'check',
+        '--filter',
+        'vuln',
+        '-s',
+        'apt',
+      ]);
+      expect(
+        table,
+        matches(RegExp(r'apt\s+bash\s+5\.1\s+5\.1\s+ok\s+2 CRITICAL!')),
+      );
+      expect(table, isNot(contains('curl')));
+      expect(table, contains('vulnerable 1'));
+      final (_, csv, _) = await run(['check', '-f', 'csv', '-s', 'apt']);
+      expect(csv, contains('apt,bash,,5.1,5.1,ok,,2,critical,V-1 V-2'));
+      final (_, json, _) = await run([
+        'check',
+        '-f',
+        'json',
+        '--filter',
+        'vuln',
+      ]);
+      final pkgs =
+          ((jsonDecode(json) as Map)['sources'] as List).first['packages']
+              as List;
+      expect(pkgs.single['vulns'][0]['id'], 'V-1');
+    });
+
+    test('--server のときの --vulns は使わない', () async {
+      final (_, _, err) = await run([
+        'check',
+        '--vulns',
+        'api',
+        '--server',
+        'http://127.0.0.1:9',
+      ]);
+      expect(err, contains('--vulns を使いません'));
     });
 
     test('parseInterval', () {
@@ -223,6 +267,13 @@ void main() {
       expect(
         body,
         contains('version_checker_source_up{host="box",source="broken"} 0'),
+      );
+      expect(
+        body,
+        contains(
+          'version_checker_vulnerabilities{host="box",source="apt",name="bash",'
+          'installed_version="5.1",severity="critical"} 1',
+        ),
       );
     });
   });

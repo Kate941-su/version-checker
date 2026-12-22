@@ -34,6 +34,29 @@ GUI と CLI は `VersionBackend` という窓口だけを使います。実装�
 
 入っていないパッケージマネージャーは自動で外れます。状態は `ok`（最新）・`outdated`（更新あり）・`eol`（サポート終了）・`unknown`（不明）の 4 つです。アプリは調べるだけで、更新はしません（更新コマンドを出すだけです）。
 
+## 脆弱性
+
+[OSV.dev](https://osv.dev/)（無料・キー不要の脆弱性データベース）などと照らし合わせて、脆弱性のあるパッケージに印を付けます。状態（最新・更新ありなど）とは別の印なので、「最新だが脆弱性あり」も出ます。**最初は切ってあります。**
+
+| 対象 | 情報源 |
+| --- | --- |
+| npm・pip・RubyGems・cargo | OSV（GitHub Advisory・PyPA・RustSec など） |
+| apt（Debian・Ubuntu） | OSV（Debian Security Tracker・Ubuntu CVE Tracker）。**HIGH 以上だけを出す** |
+| Go 本体 | OSV の `Go/stdlib` |
+| Node.js 本体 | 公式のリリース一覧（`nodejs.org/dist/index.json`）のセキュリティリリースの印 |
+| Homebrew・winget・Scoop・Chocolatey・Flatpak・Snap・dnf・pacman | まだ対象外 |
+
+調べ方は 2 つあります。
+
+| 調べ方 | 何を送るか | 向いている場面 |
+| --- | --- | --- |
+| `api` | パッケージ名と版を OSV.dev に送る | GUI・CLI（手軽） |
+| `offline` | 何も送らない。OSV のデータ（ecosystem ごとの zip）を落として、この PC の中で照らし合わせる | サーバー |
+
+`offline` は入っているものの分だけ落とします（目安: Ubuntu 約 1 GB、npm 約 230 MB、Debian 約 95 MB、PyPI 約 40 MB）。1 日 1 回、変わっていれば取り直します。置き場所は `--vulns-dir` で変えられます（既定は OS のキャッシュの場所）。
+
+重大度は、Ubuntu 自身の重大度 → GitHub Advisory の重大度 → CVSS v3 から計算した点数、の順に決めます。わからないものは「不明」です（Debian・Ubuntu では HIGH 以上に入らないので出ません）。
+
 ## CLI
 
 ```sh
@@ -45,7 +68,9 @@ version_checker check                           # 表で出す
 version_checker check --filter attention        # 更新あり・サポート終了だけ
 version_checker check -s apt -s snap -f json    # ソースを選んで JSON
 version_checker check -f csv > report.csv
-version_checker check --exit-code               # 要対応があれば終了コード 1（CI・監視向け）
+version_checker check --exit-code               # 要対応（脆弱性を含む）があれば終了コード 1（CI・監視向け）
+version_checker check --vulns api --filter vuln # 脆弱性のあるものだけ（OSV.dev に問い合わせる）
+version_checker check --vulns offline --vulns-dir /data/osv   # データを落として調べる
 version_checker check --server http://host:8080 --token XXX   # サーバーの結果を見る
 ```
 
@@ -56,6 +81,7 @@ version_checker check --server http://host:8080 --token XXX   # サーバーの�
 ```sh
 version_checker serve                                      # 127.0.0.1:8080、6 時間ごとに調べ直す
 version_checker serve --host 0.0.0.0 --token XXX --interval 1h
+version_checker serve --vulns offline --vulns-dir /var/cache/version-checker   # 脆弱性も（何も送らない）
 ```
 
 ほかの PC から見られるようにする（`--host 0.0.0.0`）ときは、入っているソフトの一覧が見えてしまうので必ず `--token` を付けてください（環境変数 `VERSION_CHECKER_TOKEN` でも指定できます）。
@@ -71,7 +97,7 @@ version_checker serve --host 0.0.0.0 --token XXX --interval 1h
 | POST | `/api/v1/sources/<id>/refresh` | 1 ソースを調べ直して返す |
 | GET | `/metrics` | Prometheus 形式（`version_checker_is_latest_version` など） |
 
-`/metrics` は jetstack/version-checker と同じ名前の `version_checker_is_latest_version`（最新なら 1）を出すので、同じ Grafana のダッシュボードやアラートの考え方を使えます。ほかに `version_checker_end_of_life`・`version_checker_source_up`・`version_checker_last_check_timestamp_seconds` があります。
+`/metrics` は jetstack/version-checker と同じ名前の `version_checker_is_latest_version`（最新なら 1）を出すので、同じ Grafana のダッシュボードやアラートの考え方を使えます。ほかに `version_checker_vulnerabilities`（重大度ごとの脆弱性の数）・`version_checker_end_of_life`・`version_checker_source_up`・`version_checker_last_check_timestamp_seconds` があります。
 
 ## GUI
 
@@ -81,6 +107,6 @@ tool/run.sh --server http://host:8080 --token XXX # 起動時にサーバーに�
 tool/run.sh cli check                             # CLI を Dart のまま動かす
 ```
 
-左上の接続先を押すと、「この PC」と「サーバー」を切り替えられます。
+左上の接続先を押すと、「この PC」と「サーバー」を切り替えられます。その下の「脆弱性も調べる」を入れると、OSV.dev に問い合わせます（入れるときに確かめます）。サーバーにつないでいるときは、サーバーの `--vulns` の設定で決まります。
 
 Flutter のバージョンは `.fvmrc` で固定しています（[fvm](https://fvm.app/) を使います）。

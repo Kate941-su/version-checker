@@ -8,7 +8,10 @@ sealed class Connection {
 
 /// この PC を調べる。
 class LocalConnection extends Connection {
-  const LocalConnection();
+  const LocalConnection({this.vulns = false});
+
+  /// 脆弱性も調べるか（OSV.dev の API に問い合わせる）。
+  final bool vulns;
 }
 
 /// サーバー（`version_checker serve`）に聞く。
@@ -20,7 +23,9 @@ class RemoteConnection extends Connection {
 
 /// [Connection] から [VersionBackend] を作る。
 Future<VersionBackend> connect(Connection c) async => switch (c) {
-  LocalConnection() => await VersionChecker.create(),
+  LocalConnection(:final vulns) => await VersionChecker.create(
+    vulns: vulns ? VulnScanner.forMode(VulnMode.api) : null,
+  ),
   RemoteConnection(:final url, :final token) => VersionCheckerClient(
     url.path.endsWith('/') ? url : url.replace(path: '${url.path}/'),
     token: token,
@@ -37,12 +42,18 @@ class SourceState {
   LoadState state = LoadState.waiting;
   List<PackageInfo> packages = const [];
   String? error;
+
+  /// 脆弱性を調べられなかった理由。
+  String? vulnError;
   Duration? elapsed;
 
   /// 実際に調べた時刻（サーバーなら、サーバーが調べた時刻）。
   DateTime? checkedAt;
 
   int count(PackageStatus s) => packages.where((p) => p.status == s).length;
+
+  /// 対応が必要なもの（更新あり・サポート終了・脆弱性あり）の数。
+  int get attention => packages.where((p) => p.needsAttention).length;
 }
 
 /// 表に出す 1 行。
@@ -53,7 +64,14 @@ class PackageRow {
 }
 
 /// 状態で絞り込む。
-enum StatusFilter { all, needsAttention, outdated, endOfLife, unknown }
+enum StatusFilter {
+  all,
+  needsAttention,
+  vulnerable,
+  outdated,
+  endOfLife,
+  unknown,
+}
 
 /// 画面の状態。データは [VersionBackend] からだけ受け取る（この PC かサーバーかを知らない）。
 class AppState extends ChangeNotifier {
@@ -99,6 +117,19 @@ class AppState extends ChangeNotifier {
 
   bool get isRemote => connection is RemoteConnection;
 
+  /// この PC で脆弱性も調べているか。
+  bool get vulnsEnabled => switch (connection) {
+    LocalConnection(:final vulns) => vulns,
+    RemoteConnection() => false,
+  };
+
+  /// 脆弱性を調べるかを切り替える（この PC のときだけ）。調べ直す。
+  Future<void> setVulns(bool on) => setConnection(LocalConnection(vulns: on));
+
+  /// 脆弱性の情報があるか（サーバーが調べていれば、サーバーのときも true）。
+  bool get hasVulnData =>
+      vulnsEnabled || sources.any((s) => s.packages.any((p) => p.vulnerable));
+
   bool get isLoading =>
       initializing || sources.any((s) => s.state == LoadState.loading);
 
@@ -112,6 +143,9 @@ class AppState extends ChangeNotifier {
     unavailable = [];
     selectedSourceId = null;
     lastChecked = null;
+    if (filter == StatusFilter.vulnerable && !vulnsEnabled && !isRemote) {
+      filter = StatusFilter.all;
+    }
     notifyListeners();
     try {
       final backend = await connector(connection);
@@ -168,6 +202,7 @@ class AppState extends ChangeNotifier {
         ..elapsed = r.elapsed
         ..checkedAt = r.checkedAt.toLocal()
         ..error = r.error
+        ..vulnError = r.vulnError
         ..state = r.ok ? LoadState.done : LoadState.failed;
     } catch (e) {
       if (gen != _generation) return;
@@ -196,13 +231,16 @@ class AppState extends ChangeNotifier {
   SourceState? get selected =>
       sources.where((s) => s.source.id == selectedSourceId).firstOrNull;
 
+  /// 対応が必要なものの合計。
+  int get attentionTotal => sources.fold(0, (n, s) => n + s.attention);
+
   /// 全ソースの合計。
   int total(PackageStatus? status) => sources.fold(
     0,
     (n, s) => n + (status == null ? s.packages.length : s.count(status)),
   );
 
-  /// 絞り込み後の行。サポート終了・更新ありを先に、その後は名前順。
+  /// 絞り込み後の行。脆弱性あり（重い順）・サポート終了・更新ありを先に、その後は名前順。
   List<PackageRow> get rows {
     final q = query.trim().toLowerCase();
     final list = <PackageRow>[
@@ -211,14 +249,18 @@ class AppState extends ChangeNotifier {
           for (final p in s.packages)
             if (_matches(p, q)) PackageRow(s.source, p),
     ];
-    int rank(PackageStatus st) => switch (st) {
-      PackageStatus.endOfLife => 0,
-      PackageStatus.outdated => 1,
-      PackageStatus.unknown => 2,
-      PackageStatus.upToDate => 3,
-    };
+    int rank(PackageInfo p) {
+      if (p.vulnerable) return p.worstSeverity!.index; // 0〜4
+      return switch (p.status) {
+        PackageStatus.endOfLife => 10,
+        PackageStatus.outdated => 11,
+        PackageStatus.unknown => 12,
+        PackageStatus.upToDate => 13,
+      };
+    }
+
     list.sort((a, b) {
-      final c = rank(a.package.status).compareTo(rank(b.package.status));
+      final c = rank(a.package).compareTo(rank(b.package));
       return c != 0
           ? c
           : a.package.name.toLowerCase().compareTo(
@@ -232,7 +274,8 @@ class AppState extends ChangeNotifier {
     final st = p.status;
     final okStatus = switch (filter) {
       StatusFilter.all => true,
-      StatusFilter.needsAttention => st.needsAttention,
+      StatusFilter.needsAttention => p.needsAttention,
+      StatusFilter.vulnerable => p.vulnerable,
       StatusFilter.outdated => st == PackageStatus.outdated,
       StatusFilter.endOfLife => st == PackageStatus.endOfLife,
       StatusFilter.unknown => st == PackageStatus.unknown,

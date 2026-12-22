@@ -235,6 +235,32 @@ String prometheusMetrics(HostReport report) {
 
   b
     ..writeln(
+      '# HELP version_checker_vulnerabilities '
+      'Number of known vulnerabilities by severity '
+      '(Debian and Ubuntu: HIGH and above only).',
+    )
+    ..writeln('# TYPE version_checker_vulnerabilities gauge');
+  for (final s in report.sources) {
+    for (final p in s.packages.where((p) => p.vulnerable)) {
+      final bySeverity = <Severity, int>{};
+      for (final v in p.vulns) {
+        bySeverity[v.severity] = (bySeverity[v.severity] ?? 0) + 1;
+      }
+      for (final MapEntry(key: sev, value: n) in bySeverity.entries) {
+        final l = labels({
+          'host': report.hostname,
+          'source': s.source.id,
+          'name': p.id ?? p.name,
+          'installed_version': p.installed,
+          'severity': sev.name,
+        });
+        b.writeln('version_checker_vulnerabilities$l $n');
+      }
+    }
+  }
+
+  b
+    ..writeln(
       '# HELP version_checker_source_up Whether the last check succeeded (1) or not (0).',
     )
     ..writeln('# TYPE version_checker_source_up gauge');

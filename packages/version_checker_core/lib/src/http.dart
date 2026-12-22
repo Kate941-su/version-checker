@@ -43,3 +43,26 @@ Future<List<R>> mapLimited<T, R>(
   await Future.wait(List.generate(concurrency, (_) => worker()));
   return results.cast<R>();
 }
+
+/// JSON を POST して、返ってきた本文を文字列で取る。
+typedef PostJson = Future<String> Function(Uri uri, String body);
+
+/// [PostJson] の既定の実装。200 以外は [HttpException]。
+Future<String> httpPostJson(Uri uri, String body) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final req = await client.postUrl(uri);
+    req.headers
+      ..contentType = ContentType.json
+      ..set(HttpHeaders.userAgentHeader, 'version-checker-gui');
+    req.write(body);
+    final res = await req.close().timeout(const Duration(minutes: 2));
+    final text = await res.transform(utf8.decoder).join();
+    if (res.statusCode != 200) {
+      throw HttpException('HTTP ${res.statusCode}: $text', uri: uri);
+    }
+    return text;
+  } finally {
+    client.close();
+  }
+}
