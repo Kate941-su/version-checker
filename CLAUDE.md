@@ -32,6 +32,7 @@ PC（macOS / Linux / Windows）に入っているソフトウェア・ライブ�
 
 ## 決まっていること
 
+- ソースは公開する。ライセンスは client（core・CLI・GUI・protocol）が Apache-2.0、admin（サーバー・Web）が AGPL-3.0。admin の要件は [docs/admin-requirements.md](docs/admin-requirements.md)
 - 調べるのは**ホストに入っているもの**だけ。プロジェクトの依存（lockfile）は調べない
 - 脆弱性は状態とは別の印。**最初は切ってある**（パッケージの一覧を外に送ることになるため）。GUI・CLI は API（GUI は入れるときに確かめる）、サーバーは offline をすすめる
 - Debian・Ubuntu の脆弱性は **HIGH 以上だけ**を出す（`minimumSeverity`）。数が多すぎるため
@@ -39,14 +40,14 @@ PC（macOS / Linux / Windows）に入っているソフトウェア・ライブ�
 - 外への通信は各パッケージマネージャー自身と endoflife.date・index.crates.io・nodejs.org、脆弱性を入れたときの OSV（api.osv.dev / osv-vulnerabilities.storage.googleapis.com）だけ。解析 SDK は入れない
 - サーバーの既定は 127.0.0.1。外に開くときはトークンを付ける（入っているソフトの一覧は攻撃の手がかりになるため）
 - macOS の GUI はサンドボックスを外している（外部コマンドを動かすため）。そのため Mac App Store には出せない
-- GUI の文言は日本語。CLI の状態名は grep しやすい英語（ok / outdated / eol / unknown）
+- 文言は英語と日本語の 2 つにする（admin の MVP と同時。今のコードはまだ日本語だけ）。CLI の状態名は grep しやすい英語（ok / outdated / eol / unknown）。送受信の JSON には表示用の文を入れず、ID とエラーコードを入れて表示する側で訳す
 
 ## まだ決まっていないこと
 
 - 配布方法（GitHub Releases、Homebrew cask、winget など）とコード署名・公証
-- 多言語化、結果の保存・定期チェック・通知
+- 英語と日本語以外の言語、結果の保存・定期チェック・通知
 - 脆弱性の対象を広げる: dnf（`dnf updateinfo list --security`）、pacman（Arch の security tracker）、Homebrew・winget など（信頼できる対応表が無い）
 - offline のデータの差分更新（今は変わっていれば zip を丸ごと取り直す。OSV の `modified_id.csv` で差分にできる）
 - 追加するソース候補: Microsoft Store、macOS の /Applications と softwareupdate、rustup のツールチェーン
 - サーバーの HTTPS（今は HTTP のみ。外に出すなら前にリバースプロキシを置く）
-- 複数のサーバーをまとめて見る画面
+- 多数の端末をまとめて見る admin（push 型・Web ダッシュボード・自社向けから SaaS へ）: MVP の要件は [docs/admin-requirements.md](docs/admin-requirements.md)。実装はこれから
