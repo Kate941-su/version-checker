@@ -1,8 +1,31 @@
 import 'package:flutter/foundation.dart';
+import 'package:version_checker_core/version_checker_core.dart';
 
-import 'model.dart';
-import 'runner.dart';
-import 'sources/source.dart';
+/// データをどこから取るか。
+sealed class Connection {
+  const Connection();
+}
+
+/// この PC を調べる。
+class LocalConnection extends Connection {
+  const LocalConnection();
+}
+
+/// サーバー（`version_checker serve`）に聞く。
+class RemoteConnection extends Connection {
+  const RemoteConnection(this.url, {this.token});
+  final Uri url;
+  final String? token;
+}
+
+/// [Connection] から [VersionBackend] を作る。
+Future<VersionBackend> connect(Connection c) async => switch (c) {
+  LocalConnection() => await VersionChecker.create(),
+  RemoteConnection(:final url, :final token) => VersionCheckerClient(
+    url.path.endsWith('/') ? url : url.replace(path: '${url.path}/'),
+    token: token,
+  ),
+};
 
 enum LoadState { waiting, loading, done, failed }
 
@@ -10,11 +33,14 @@ enum LoadState { waiting, loading, done, failed }
 class SourceState {
   SourceState(this.source);
 
-  final VersionSource source;
+  final SourceInfo source;
   LoadState state = LoadState.waiting;
   List<PackageInfo> packages = const [];
   String? error;
   Duration? elapsed;
+
+  /// 実際に調べた時刻（サーバーなら、サーバーが調べた時刻）。
+  DateTime? checkedAt;
 
   int count(PackageStatus s) => packages.where((p) => p.status == s).length;
 }
@@ -22,78 +48,133 @@ class SourceState {
 /// 表に出す 1 行。
 class PackageRow {
   const PackageRow(this.source, this.package);
-  final VersionSource source;
+  final SourceInfo source;
   final PackageInfo package;
 }
 
 /// 状態で絞り込む。
 enum StatusFilter { all, needsAttention, outdated, endOfLife, unknown }
 
+/// 画面の状態。データは [VersionBackend] からだけ受け取る（この PC かサーバーかを知らない）。
 class AppState extends ChangeNotifier {
-  AppState(this._sources, {Future<CommandRunner> Function()? createRunner})
-    : _createRunner = createRunner ?? CommandRunner.create;
+  AppState({
+    this.connection = const LocalConnection(),
+    this.connector = connect,
+  });
 
-  final List<VersionSource> _sources;
-  final Future<CommandRunner> Function() _createRunner;
-  CommandRunner? _runner;
+  /// [Connection] から [VersionBackend] を作る（テストで差し替える）。
+  final Future<VersionBackend> Function(Connection) connector;
+  Connection connection;
+  VersionBackend? _backend;
 
-  /// この OS で使えるソースだけ。
+  /// 接続を切り替えるたびに増やし、古い接続の結果を捨てる。
+  int _generation = 0;
+
+  HostInfo? host;
+
+  /// 接続できなかったときの理由。
+  String? connectError;
+
+  /// 使えるソース。
   List<SourceState> sources = [];
 
   /// この OS 向けだがコマンドが入っていないソース。
-  List<VersionSource> unavailable = [];
+  List<SourceInfo> unavailable = [];
 
   bool initializing = true;
+
+  /// 読み込みが終わった時刻。
   DateTime? lastChecked;
+
+  /// いちばん古い結果を調べた時刻。
+  DateTime? get oldestCheck => sources
+      .map((s) => s.checkedAt)
+      .whereType<DateTime>()
+      .fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
 
   /// 選んでいるソース。null なら全部。
   String? selectedSourceId;
   String query = '';
   StatusFilter filter = StatusFilter.all;
 
+  bool get isRemote => connection is RemoteConnection;
+
   bool get isLoading =>
       initializing || sources.any((s) => s.state == LoadState.loading);
 
+  /// 接続して全ソースを読み込む。サーバーなら、サーバーがためている結果を使う。
   Future<void> init() async {
-    _runner = await _createRunner();
-    final runner = _runner!;
-    final forOs = _sources.where((s) => s.platforms.contains(runner.os));
-    sources = [
-      for (final s in forOs)
-        if (s.isAvailable(runner)) SourceState(s),
-    ];
-    unavailable = [
-      for (final s in forOs)
-        if (!s.isAvailable(runner)) s,
-    ];
+    final gen = ++_generation;
+    initializing = true;
+    connectError = null;
+    host = null;
+    sources = [];
+    unavailable = [];
+    selectedSourceId = null;
+    lastChecked = null;
+    notifyListeners();
+    try {
+      final backend = await connector(connection);
+      final h = await backend.host();
+      final list = await backend.listSources();
+      if (gen != _generation) return;
+      _backend = backend;
+      host = h;
+      sources = [
+        for (final s in list)
+          if (s.available) SourceState(s),
+      ];
+      unavailable = [
+        for (final s in list)
+          if (!s.available) s,
+      ];
+    } catch (e) {
+      if (gen != _generation) return;
+      _backend = null;
+      connectError = e.toString();
+    }
     initializing = false;
     notifyListeners();
-    await refreshAll();
+    if (_backend != null) await refreshAll(refresh: !isRemote);
   }
 
-  Future<void> refreshAll() async {
-    await Future.wait(sources.map(refresh));
+  /// 接続先を変える。
+  Future<void> setConnection(Connection c) {
+    connection = c;
+    return init();
+  }
+
+  Future<void> refreshAll({bool refresh = true}) async {
+    final gen = _generation;
+    await Future.wait(sources.map((s) => this.refresh(s, refresh: refresh)));
+    if (gen != _generation) return;
     lastChecked = DateTime.now();
     notifyListeners();
   }
 
-  Future<void> refresh(SourceState s) async {
-    final runner = _runner;
-    if (runner == null || s.state == LoadState.loading) return;
+  Future<void> refresh(SourceState s, {bool refresh = true}) async {
+    final backend = _backend;
+    final gen = _generation;
+    if (backend == null || s.state == LoadState.loading) return;
     s
       ..state = LoadState.loading
       ..error = null;
     notifyListeners();
-    final watch = Stopwatch()..start();
     try {
-      s.packages = await s.source.fetch(runner);
-      s.state = LoadState.done;
+      final r = await backend.check(s.source.id, refresh: refresh);
+      if (gen != _generation) return;
+      s
+        ..packages = r.packages
+        ..elapsed = r.elapsed
+        ..checkedAt = r.checkedAt.toLocal()
+        ..error = r.error
+        ..state = r.ok ? LoadState.done : LoadState.failed;
     } catch (e) {
+      if (gen != _generation) return;
       s
         ..error = e.toString()
         ..state = LoadState.failed;
     }
-    s.elapsed = watch.elapsed;
     notifyListeners();
   }
 
@@ -121,7 +202,7 @@ class AppState extends ChangeNotifier {
     (n, s) => n + (status == null ? s.packages.length : s.count(status)),
   );
 
-  /// 絞り込み後の行。更新あり・サポート終了を先に、その後は名前順。
+  /// 絞り込み後の行。サポート終了・更新ありを先に、その後は名前順。
   List<PackageRow> get rows {
     final q = query.trim().toLowerCase();
     final list = <PackageRow>[
@@ -151,8 +232,7 @@ class AppState extends ChangeNotifier {
     final st = p.status;
     final okStatus = switch (filter) {
       StatusFilter.all => true,
-      StatusFilter.needsAttention =>
-        st == PackageStatus.outdated || st == PackageStatus.endOfLife,
+      StatusFilter.needsAttention => st.needsAttention,
       StatusFilter.outdated => st == PackageStatus.outdated,
       StatusFilter.endOfLife => st == PackageStatus.endOfLife,
       StatusFilter.unknown => st == PackageStatus.unknown,

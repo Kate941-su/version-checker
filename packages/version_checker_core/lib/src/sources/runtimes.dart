@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../http.dart';
 import '../model.dart';
 import '../runner.dart';
 import '../version_compare.dart';
@@ -36,10 +37,10 @@ const runtimeTools = [
 
 /// Git・Node.js・Python などの本体の版。最新版とサポート期限は endoflife.date から取る。
 class RuntimeSource extends VersionSource {
-  const RuntimeSource({this.fetchJson = _httpGetJson});
+  const RuntimeSource({this.fetchText = httpGetText});
 
   /// テストで差し替えられるようにする。
-  final Future<Object?> Function(Uri) fetchJson;
+  final FetchText fetchText;
 
   @override
   String get id => 'runtimes';
@@ -85,8 +86,10 @@ class RuntimeSource extends VersionSource {
       return PackageInfo(name: tool.name, installed: version);
     }
     try {
-      final data = await fetchJson(
-        Uri.parse('https://endoflife.date/api/${tool.eolProduct}.json'),
+      final data = jsonDecode(
+        await fetchText(
+          Uri.parse('https://endoflife.date/api/${tool.eolProduct}.json'),
+        ),
       );
       return matchEolCycle(tool.name, version, data as List, DateTime.now());
     } catch (_) {
@@ -141,19 +144,4 @@ PackageInfo matchEolCycle(
     eol: isEol,
     note: notes.join(' / '),
   );
-}
-
-Future<Object?> _httpGetJson(Uri uri) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-  try {
-    final req = await client.getUrl(uri);
-    req.headers.set(HttpHeaders.userAgentHeader, 'version-checker-gui');
-    final res = await req.close().timeout(const Duration(seconds: 20));
-    if (res.statusCode != 200) {
-      throw HttpException('HTTP ${res.statusCode}', uri: uri);
-    }
-    return jsonDecode(await res.transform(utf8.decoder).join());
-  } finally {
-    client.close();
-  }
 }
