@@ -5,21 +5,33 @@ import 'model.dart';
 import 'runner.dart';
 import 'sources/all_sources.dart';
 import 'sources/source.dart';
+import 'vulns/providers.dart';
 
 /// この PC のソースを動かして結果を作る [VersionBackend]。
 class VersionChecker implements VersionBackend {
-  VersionChecker(this.runner, {List<VersionSource> sources = allSources})
-    : sources = [
-        for (final s in sources)
-          if (s.platforms.contains(runner.os)) s,
-      ];
+  VersionChecker(
+    this.runner, {
+    List<VersionSource> sources = allSources,
+    this.vulns,
+  }) : sources = [
+         for (final s in sources)
+           if (s.platforms.contains(runner.os)) s,
+       ];
 
   /// この PC の PATH を読み込んで作る。
   static Future<VersionChecker> create({
     List<VersionSource> sources = allSources,
-  }) async => VersionChecker(await CommandRunner.create(), sources: sources);
+    VulnScanner? vulns,
+  }) async => VersionChecker(
+    await CommandRunner.create(),
+    sources: sources,
+    vulns: vulns,
+  );
 
   final CommandRunner runner;
+
+  /// 脆弱性も調べるとき。null なら調べない。
+  final VulnScanner? vulns;
 
   /// この OS 向けのソース（コマンドが入っていないものも含む）。
   final List<VersionSource> sources;
@@ -61,15 +73,20 @@ class VersionChecker implements VersionBackend {
       );
     }
     try {
-      final packages = await source.fetch(runner);
+      var packages = await source.fetch(runner);
+      String? vulnError;
+      if (vulns != null) {
+        (packages, vulnError) = await vulns!.annotate(packages);
+      }
       return SourceReport(
         source: i,
         checkedAt: at,
         elapsed: watch.elapsed,
+        vulnError: vulnError,
         packages: [
           for (final p in packages)
             p.status == PackageStatus.outdated
-                ? p.withUpgradeCommand(source.upgradeCommand(p))
+                ? p.copyWith(upgradeCommand: source.upgradeCommand(p))
                 : p,
         ],
       );

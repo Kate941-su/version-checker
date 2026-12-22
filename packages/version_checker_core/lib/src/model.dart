@@ -1,4 +1,7 @@
 import 'version_compare.dart';
+import 'vulns/vuln_model.dart';
+
+export 'vulns/vuln_model.dart';
 
 /// 動いている OS。
 enum HostOs { macos, linux, windows }
@@ -32,6 +35,8 @@ class PackageInfo {
     this.outdated,
     this.eol = false,
     this.upgradeCommand,
+    this.osv,
+    this.vulns = const [],
   });
 
   /// 表示名。
@@ -58,6 +63,28 @@ class PackageInfo {
   /// 更新するコマンド。更新があるときだけ入る（[VersionChecker] が付ける）。
   final String? upgradeCommand;
 
+  /// 脆弱性データベースで引くときの種類・名前・版。引けないものは null。JSON には出さない。
+  final OsvPackage? osv;
+
+  /// 見つかった脆弱性（重い順）。調べていなければ空。
+  final List<Vulnerability> vulns;
+
+  /// 脆弱性があるか。
+  bool get vulnerable => vulns.isNotEmpty;
+
+  /// いちばん重い脆弱性の重大度。
+  Severity? get worstSeverity => vulns.isEmpty
+      ? null
+      : vulns
+            .map((v) => v.severity)
+            .reduce((a, b) => a.index <= b.index ? a : b);
+
+  /// まだ直っていない脆弱性があるか。
+  bool get hasUnfixedVuln => vulns.any((v) => v.fixed == null);
+
+  /// 対応が必要か（更新あり・サポート終了・脆弱性あり）。
+  bool get needsAttention => status.needsAttention || vulnerable;
+
   PackageStatus get status {
     if (eol) return PackageStatus.endOfLife;
     if (outdated == true) return PackageStatus.outdated;
@@ -68,7 +95,11 @@ class PackageInfo {
         : PackageStatus.upToDate;
   }
 
-  PackageInfo withUpgradeCommand(String? command) => PackageInfo(
+  PackageInfo copyWith({
+    String? upgradeCommand,
+    List<Vulnerability>? vulns,
+    OsvPackage? osv,
+  }) => PackageInfo(
     name: name,
     installed: installed,
     latest: latest,
@@ -76,7 +107,9 @@ class PackageInfo {
     note: note,
     outdated: outdated,
     eol: eol,
-    upgradeCommand: command,
+    upgradeCommand: upgradeCommand ?? this.upgradeCommand,
+    osv: osv ?? this.osv,
+    vulns: vulns ?? this.vulns,
   );
 
   Map<String, Object?> toJson() => {
@@ -89,6 +122,7 @@ class PackageInfo {
     if (outdated != null) 'outdated': outdated,
     if (eol) 'eol': true,
     if (upgradeCommand != null) 'upgradeCommand': upgradeCommand,
+    if (vulns.isNotEmpty) 'vulns': [for (final v in vulns) v.toJson()],
   };
 
   factory PackageInfo.fromJson(Map<String, Object?> j) => PackageInfo(
@@ -100,6 +134,10 @@ class PackageInfo {
     outdated: j['outdated'] as bool?,
     eol: j['eol'] as bool? ?? false,
     upgradeCommand: j['upgradeCommand'] as String?,
+    vulns: [
+      for (final v in j['vulns'] as List? ?? const [])
+        Vulnerability.fromJson(v as Map<String, Object?>),
+    ],
   );
 }
 
@@ -142,6 +180,7 @@ class SourceReport {
     required this.elapsed,
     this.packages = const [],
     this.error,
+    this.vulnError,
   });
 
   final SourceInfo source;
@@ -151,6 +190,9 @@ class SourceReport {
 
   /// 失敗したときの理由。成功なら null。
   final String? error;
+
+  /// 脆弱性を調べられなかったときの理由（版の一覧は出せている）。
+  final String? vulnError;
 
   bool get ok => error == null;
 
@@ -162,6 +204,7 @@ class SourceReport {
     'elapsedMs': elapsed.inMilliseconds,
     'ok': ok,
     if (error != null) 'error': error,
+    if (vulnError != null) 'vulnError': vulnError,
     'summary': _summary(packages),
     'packages': [for (final p in packages) p.toJson()],
   };
@@ -171,6 +214,7 @@ class SourceReport {
     checkedAt: DateTime.parse(j['checkedAt'] as String),
     elapsed: Duration(milliseconds: j['elapsedMs'] as int? ?? 0),
     error: j['error'] as String?,
+    vulnError: j['vulnError'] as String?,
     packages: [
       for (final p in j['packages'] as List? ?? const [])
         PackageInfo.fromJson(p as Map<String, Object?>),
@@ -219,10 +263,11 @@ class HostReport {
 
 Map<String, int> _summary(Iterable<PackageInfo> packages) {
   final counts = {for (final s in PackageStatus.values) s.name: 0};
-  var total = 0;
+  var total = 0, vulnerable = 0;
   for (final p in packages) {
     counts[p.status.name] = counts[p.status.name]! + 1;
     total++;
+    if (p.vulnerable) vulnerable++;
   }
-  return {'total': total, ...counts};
+  return {'total': total, ...counts, 'vulnerable': vulnerable};
 }

@@ -40,6 +40,7 @@ class CargoSource extends VersionSource {
           name: c.name,
           installed: c.version,
           latest: latestCrateVersion(body),
+          osv: OsvPackage('crates.io', c.name, c.version),
         );
       } on HttpException {
         return PackageInfo(
@@ -52,6 +53,7 @@ class CargoSource extends VersionSource {
           name: c.name,
           installed: c.version,
           note: 'crates.io に接続できませんでした',
+          osv: OsvPackage('crates.io', c.name, c.version),
         );
       }
     });

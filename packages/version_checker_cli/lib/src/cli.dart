@@ -27,11 +27,11 @@ Future<int> runCli(
   List<String> args, {
   StringSink? out,
   StringSink? err,
-  Future<VersionBackend> Function()? localBackend,
+  Future<VersionBackend> Function(VulnScanner? vulns)? localBackend,
 }) async {
   out ??= stdout;
   err ??= stderr;
-  final local = localBackend ?? VersionChecker.create;
+  final local = localBackend ?? (v) => VersionChecker.create(vulns: v);
 
   final parser = ArgParser()
     ..addFlag('help', abbr: 'h', negatable: false, help: '使い方を表示')
@@ -66,7 +66,9 @@ Future<int> runCli(
   }
 
   try {
-    final backend = _backendFrom(cmd) ?? await local();
+    final remote = _backendFrom(cmd);
+    final scanner = _scannerFrom(cmd, err, remote: remote != null);
+    final backend = remote ?? await local(scanner);
     return switch (cmd.name) {
       'sources' => await _sources(backend, cmd, out),
       'serve' => await _serve(backend, cmd, out, err),
@@ -107,6 +109,43 @@ VersionBackend? _backendFrom(ArgResults cmd) {
   );
 }
 
+void _addVulnOptions(ArgParser p, {required String help}) => p
+  ..addOption(
+    'vulns',
+    allowed: VulnMode.values.map((m) => m.name),
+    defaultsTo: 'off',
+    help: help,
+    allowedHelp: {
+      'off': '調べない',
+      'api': 'OSV.dev の API に問い合わせる（パッケージ名と版を OSV.dev に送る）',
+      'offline': 'OSV のデータを落として、この PC の中で照らし合わせる（何も送らない。数百 MB〜1 GB を落とす）',
+    },
+  )
+  ..addOption(
+    'vulns-dir',
+    help: '--vulns offline のデータを置く場所（既定は OS のキャッシュの場所）',
+    valueHelp: 'DIR',
+  );
+
+VulnScanner? _scannerFrom(
+  ArgResults cmd,
+  StringSink err, {
+  required bool remote,
+}) {
+  if (!cmd.options.contains('vulns')) return null;
+  final mode = VulnMode.values.byName(cmd['vulns'] as String);
+  if (mode == VulnMode.off) return null;
+  if (remote) {
+    err.writeln('注意: --server のときは --vulns を使いません（サーバーの設定で決まります）');
+    return null;
+  }
+  return VulnScanner.forMode(
+    mode,
+    cacheDir: cmd['vulns-dir'] as String?,
+    log: (m) => err.writeln('[vulns] $m'),
+  );
+}
+
 String? _token(ArgResults cmd) =>
     cmd['token'] as String? ?? Platform.environment['VERSION_CHECKER_TOKEN'];
 
@@ -144,6 +183,7 @@ ArgParser _checkParser() {
         'outdated': '更新あり',
         'eol': 'サポート終了',
         'unknown': '最新版がわからないもの',
+        'vuln': '脆弱性があるもの（--vulns と一緒に使う）',
       },
     )
     ..addFlag(
@@ -152,6 +192,7 @@ ArgParser _checkParser() {
       help: '更新あり・サポート終了が 1 つでもあれば終了コード 1（CI や監視で使う）',
     )
     ..addFlag('color', defaultsTo: null, help: '状態に色を付ける（既定は端末なら付ける）');
+  _addVulnOptions(p, help: '脆弱性も調べる（Debian・Ubuntu は HIGH 以上だけを出す）');
   _addServerOptions(p);
   return p;
 }
@@ -187,11 +228,12 @@ Future<int> _check(
     'csv' => formatCsv(report, filter),
     _ => formatTable(report, filter, color: color),
   });
-  for (final s in report.sources.where((s) => !s.ok)) {
-    err.writeln('${s.source.label}: ${s.error}');
+  for (final s in report.sources) {
+    if (!s.ok) err.writeln('${s.source.label}: ${s.error}');
+    if (s.vulnError != null) err.writeln('${s.source.label}: ${s.vulnError}');
   }
   if (cmd['exit-code'] as bool &&
-      report.packages.any((p) => p.status.needsAttention)) {
+      report.packages.any((p) => p.needsAttention)) {
     return 1;
   }
   return 0;
@@ -232,25 +274,29 @@ Future<int> _sources(
 
 // ---------------------------------------------------------------- serve
 
-ArgParser _serveParser() => ArgParser()
-  ..addFlag('help', abbr: 'h', negatable: false, help: '使い方を表示')
-  ..addOption(
-    'host',
-    defaultsTo: '127.0.0.1',
-    help: '待ち受けるアドレス。ほかの PC から見るなら 0.0.0.0（--token も付ける）',
-  )
-  ..addOption('port', abbr: 'p', defaultsTo: '8080', help: '待ち受けるポート')
-  ..addOption(
-    'interval',
-    defaultsTo: '6h',
-    help: '自動で調べ直す間隔（30m、6h、1d など。0 で自動では調べ直さない）',
-  )
-  ..addMultiOption('source', abbr: 's', help: '調べるソースの ID（省くとすべて）')
-  ..addOption(
-    'token',
-    help: '指定すると Authorization: Bearer <TOKEN> を求める。省くと環境変数 VERSION_CHECKER_TOKEN',
-    valueHelp: 'TOKEN',
-  );
+ArgParser _serveParser() {
+  final p = ArgParser()
+    ..addFlag('help', abbr: 'h', negatable: false, help: '使い方を表示')
+    ..addOption(
+      'host',
+      defaultsTo: '127.0.0.1',
+      help: '待ち受けるアドレス。ほかの PC から見るなら 0.0.0.0（--token も付ける）',
+    )
+    ..addOption('port', abbr: 'p', defaultsTo: '8080', help: '待ち受けるポート')
+    ..addOption(
+      'interval',
+      defaultsTo: '6h',
+      help: '自動で調べ直す間隔（30m、6h、1d など。0 で自動では調べ直さない）',
+    )
+    ..addMultiOption('source', abbr: 's', help: '調べるソースの ID（省くとすべて）')
+    ..addOption(
+      'token',
+      help: '指定すると Authorization: Bearer <TOKEN> を求める。省くと環境変数 VERSION_CHECKER_TOKEN',
+      valueHelp: 'TOKEN',
+    );
+  _addVulnOptions(p, help: '脆弱性も調べる。サーバーでは offline がおすすめ（パッケージの一覧を外に送らない）');
+  return p;
+}
 
 Future<int> _serve(
   VersionBackend backend,
@@ -264,6 +310,11 @@ Future<int> _serve(
   final token = _token(cmd);
   final host = cmd['host'] as String;
   final sources = cmd['source'] as List<String>;
+  if (cmd['vulns'] == 'api') {
+    err.writeln(
+      '注意: --vulns api はパッケージ名と版を OSV.dev に送ります。サーバーでは offline がおすすめです。',
+    );
+  }
   final server = ReportServer(
     backend,
     token: token,

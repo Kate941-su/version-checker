@@ -17,3 +17,7 @@ export 'src/runner.dart';
 export 'src/sources/all_sources.dart';
 export 'src/sources/source.dart';
 export 'src/version_compare.dart';
+export 'src/vulns/osv_match.dart'
+    show compareDebianVersions, compareSemver, cvss3BaseScore;
+export 'src/vulns/osv_offline.dart';
+export 'src/vulns/providers.dart';

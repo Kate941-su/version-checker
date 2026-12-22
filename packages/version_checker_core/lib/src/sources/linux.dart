@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../model.dart';
 import '../runner.dart';
@@ -26,12 +27,20 @@ class AptSource extends VersionSource {
     final results = await Future.wait([
       runner.run('dpkg-query', [
         '-W',
-        r'-f=${db:Status-Abbrev}\t${Package}\t${Version}\n',
+        r'-f=${db:Status-Abbrev}\t${Package}\t${Version}\t${source:Package}\t${source:Version}\n',
       ]),
       runner.run('apt', ['list', '--upgradable']),
     ]);
     final upgradable = parseAptUpgradable(results[1].stdout);
-    return parseDpkgQuery(results[0].stdout, upgradable);
+    String? ecosystem;
+    try {
+      ecosystem = debianOsvEcosystem(
+        await File('/etc/os-release').readAsString(),
+      );
+    } on FileSystemException {
+      ecosystem = null;
+    }
+    return parseDpkgQuery(results[0].stdout, upgradable, ecosystem: ecosystem);
   }
 
   @override
@@ -50,9 +59,36 @@ Map<String, String> parseAptUpgradable(String text) {
   return map;
 }
 
-/// `dpkg-query -W -f='${db:Status-Abbrev}\t${Package}\t${Version}\n'`。
+/// `/etc/os-release` から OSV の ecosystem（`Debian:12`、`Ubuntu:22.04:LTS`）を作る。
+/// Debian・Ubuntu 以外（派生ディストリビューションを含む）や testing / sid は null。
+String? debianOsvEcosystem(String osRelease) {
+  final m = <String, String>{};
+  for (final line in const LineSplitter().convert(osRelease)) {
+    final i = line.indexOf('=');
+    if (i <= 0) continue;
+    m[line.substring(0, i)] = line.substring(i + 1).replaceAll('"', '').trim();
+  }
+  final version = m['VERSION_ID'];
+  if (version == null || version.isEmpty) return null;
+  return switch (m['ID']) {
+    'debian' => 'Debian:${version.split('.').first}',
+    'ubuntu' =>
+      (m['VERSION'] ?? '').contains('LTS')
+          ? 'Ubuntu:$version:LTS'
+          : 'Ubuntu:$version',
+    _ => null,
+  };
+}
+
+/// `dpkg-query -W -f='${db:Status-Abbrev}\t${Package}\t${Version}\t${source:Package}\t${source:Version}\n'`。
 /// 状態が `ii`（入っている）の行だけを使う。
-List<PackageInfo> parseDpkgQuery(String text, Map<String, String> upgradable) {
+/// OSV の Debian・Ubuntu はソースパッケージの名前と版で載っているので、[ecosystem] があれば
+/// ソースパッケージで引けるようにする。
+List<PackageInfo> parseDpkgQuery(
+  String text,
+  Map<String, String> upgradable, {
+  String? ecosystem,
+}) {
   final seen = <String>{};
   final list = <PackageInfo>[];
   for (final line in const LineSplitter().convert(text)) {
@@ -60,6 +96,10 @@ List<PackageInfo> parseDpkgQuery(String text, Map<String, String> upgradable) {
     if (cols.length < 3 || !cols[0].startsWith('ii')) continue;
     final name = cols[1], version = cols[2];
     if (!seen.add(name)) continue;
+    final srcName = cols.length > 3 && cols[3].isNotEmpty ? cols[3] : name;
+    final srcVersion = cols.length > 4 && cols[4].isNotEmpty
+        ? cols[4]
+        : version;
     final latest = upgradable[name];
     list.add(
       PackageInfo(
@@ -67,6 +107,10 @@ List<PackageInfo> parseDpkgQuery(String text, Map<String, String> upgradable) {
         installed: version,
         latest: latest ?? version,
         outdated: latest != null,
+        note: srcName != name ? 'ソース: $srcName' : null,
+        osv: ecosystem == null
+            ? null
+            : OsvPackage(ecosystem, srcName, srcVersion),
       ),
     );
   }

@@ -8,16 +8,23 @@ enum Filter {
   attention,
   outdated,
   eol,
-  unknown;
+  unknown,
+  vuln;
 
-  bool matches(PackageStatus s) => switch (this) {
+  bool matches(PackageInfo p) => switch (this) {
     all => true,
-    attention => s.needsAttention,
-    outdated => s == PackageStatus.outdated,
-    eol => s == PackageStatus.endOfLife,
-    unknown => s == PackageStatus.unknown,
+    attention => p.needsAttention,
+    outdated => p.status == PackageStatus.outdated,
+    eol => p.status == PackageStatus.endOfLife,
+    unknown => p.status == PackageStatus.unknown,
+    vuln => p.vulnerable,
   };
 }
+
+/// 脆弱性の短い表示（`3 HIGH`、未修正があれば `3 HIGH!`）。無ければ空。
+String vulnSummary(PackageInfo p) => p.vulnerable
+    ? '${p.vulns.length} ${p.worstSeverity!.label}${p.hasUnfixedVuln ? '!' : ''}'
+    : '';
 
 /// 表示用の状態名（CLI は英語の短い名前にする。grep しやすいように）。
 String statusName(PackageStatus s) => switch (s) {
@@ -36,7 +43,7 @@ String formatJson(HostReport r, Filter filter) {
         ...s.toJson(),
         'packages': [
           for (final p in s.packages)
-            if (filter.matches(p.status)) p.toJson(),
+            if (filter.matches(p)) p.toJson(),
         ],
       },
   ];
@@ -50,12 +57,14 @@ String formatCsv(HostReport r, Filter filter) {
     return RegExp(r'[",\n]').hasMatch(s) ? '"${s.replaceAll('"', '""')}"' : s;
   }
 
-  final b = StringBuffer('source,name,id,installed,latest,status,note\r\n');
+  final b = StringBuffer(
+    'source,name,id,installed,latest,status,note,vulns,worst_severity,vuln_ids\r\n',
+  );
   for (final s in r.sources) {
     for (final p in s.packages) {
-      if (!filter.matches(p.status)) continue;
+      if (!filter.matches(p)) continue;
       b.write(
-        '${[s.source.id, p.name, p.id, p.installed, p.latest, statusName(p.status), p.note].map(q).join(',')}\r\n',
+        '${[s.source.id, p.name, p.id, p.installed, p.latest, statusName(p.status), p.note, '${p.vulns.length}', p.worstSeverity?.name, p.vulns.map((v) => v.id).join(' ')].map(q).join(',')}\r\n',
       );
     }
   }
@@ -65,22 +74,31 @@ String formatCsv(HostReport r, Filter filter) {
 /// 端末向けの表。[color] なら状態に色を付ける。
 String formatTable(HostReport r, Filter filter, {bool color = false}) {
   final rows = <List<String>>[];
-  final statuses = <PackageStatus>[];
+  final pkgs = <PackageInfo>[];
   for (final s in r.sources) {
     for (final p in s.packages) {
-      if (!filter.matches(p.status)) continue;
+      if (!filter.matches(p)) continue;
       rows.add([
         s.source.id,
         p.name,
         p.installed,
         p.latest ?? '-',
         statusName(p.status),
+        vulnSummary(p),
         p.note ?? '',
       ]);
-      statuses.add(p.status);
+      pkgs.add(p);
     }
   }
-  const header = ['SOURCE', 'NAME', 'INSTALLED', 'LATEST', 'STATUS', 'NOTE'];
+  const header = [
+    'SOURCE',
+    'NAME',
+    'INSTALLED',
+    'LATEST',
+    'STATUS',
+    'VULNS',
+    'NOTE',
+  ];
   final widths = [
     for (var i = 0; i < header.length; i++)
       [header[i], ...rows.map((r) => r[i])]
@@ -88,7 +106,7 @@ String formatTable(HostReport r, Filter filter, {bool color = false}) {
           .fold(0, (a, b) => a > b ? a : b)
           .clamp(0, i == 1 ? 40 : 30),
   ];
-  String line(List<String> cols, [PackageStatus? st]) {
+  String line(List<String> cols, [PackageInfo? p]) {
     final cells = <String>[];
     for (var i = 0; i < cols.length; i++) {
       var c = cols[i];
@@ -98,7 +116,10 @@ String formatTable(HostReport r, Filter filter, {bool color = false}) {
       }
       if (displayWidth(c) > widths[i]) c = '${_cut(c, widths[i] - 1)}…';
       var cell = c + ' ' * (widths[i] - displayWidth(c));
-      if (color && st != null && i == 4) cell = _paint(cell, st);
+      if (color && p != null && i == 4) cell = _paint(cell, p.status);
+      if (color && p != null && i == 5 && p.vulnerable) {
+        cell = '\x1B[1;31m$cell\x1B[0m';
+      }
       cells.add(cell);
     }
     return cells.join('  ').trimRight();
@@ -106,7 +127,7 @@ String formatTable(HostReport r, Filter filter, {bool color = false}) {
 
   final b = StringBuffer()..writeln(line(header));
   for (var i = 0; i < rows.length; i++) {
-    b.writeln(line(rows[i], statuses[i]));
+    b.writeln(line(rows[i], pkgs[i]));
   }
 
   final failed = r.sources.where((s) => !s.ok).toList();
@@ -117,7 +138,8 @@ String formatTable(HostReport r, Filter filter, {bool color = false}) {
     ..writeln(
       '${r.hostname} (${r.os.name}): ${all.length} 件 / '
       'outdated ${n(PackageStatus.outdated)} / eol ${n(PackageStatus.endOfLife)} / '
-      'unknown ${n(PackageStatus.unknown)}'
+      'unknown ${n(PackageStatus.unknown)} / '
+      'vulnerable ${all.where((p) => p.vulnerable).length}'
       '${failed.isEmpty ? '' : ' / 失敗したソース ${failed.map((s) => s.source.id).join(', ')}'}',
     );
   return b.toString();

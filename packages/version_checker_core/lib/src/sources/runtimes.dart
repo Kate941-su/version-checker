@@ -9,7 +9,14 @@ import 'source.dart';
 
 /// 調べる開発ツール・ランタイム。
 class RuntimeTool {
-  const RuntimeTool(this.name, this.commands, this.args, this.eolProduct);
+  const RuntimeTool(
+    this.name,
+    this.commands,
+    this.args,
+    this.eolProduct, {
+    this.osvEcosystem,
+    this.osvName,
+  });
 
   final String name;
 
@@ -19,13 +26,35 @@ class RuntimeTool {
 
   /// endoflife.date の製品名。
   final String? eolProduct;
+
+  /// 脆弱性を引くときの種類と名前（Go は OSV の `Go/stdlib`、Node.js は公式のリリース一覧）。
+  final String? osvEcosystem;
+  final String? osvName;
+
+  OsvPackage? osvFor(String version) => osvEcosystem == null
+      ? null
+      : OsvPackage(osvEcosystem!, osvName!, version);
 }
 
 const runtimeTools = [
   RuntimeTool('Git', ['git'], ['--version'], 'git'),
-  RuntimeTool('Node.js', ['node'], ['--version'], 'nodejs'),
+  RuntimeTool(
+    'Node.js',
+    ['node'],
+    ['--version'],
+    'nodejs',
+    osvEcosystem: 'Node.js',
+    osvName: 'node',
+  ),
   RuntimeTool('Python', ['python3', 'python', 'py'], ['--version'], 'python'),
-  RuntimeTool('Go', ['go'], ['version'], 'go'),
+  RuntimeTool(
+    'Go',
+    ['go'],
+    ['version'],
+    'go',
+    osvEcosystem: 'Go',
+    osvName: 'stdlib',
+  ),
   RuntimeTool('Rust', ['rustc'], ['--version'], 'rust'),
   RuntimeTool('Ruby', ['ruby'], ['--version'], 'ruby'),
   RuntimeTool('PHP', ['php'], ['--version'], 'php'),
@@ -82,6 +111,11 @@ class RuntimeSource extends VersionSource {
       return null;
     }
     if (version == null) return null;
+    final p = await _withEol(tool, version);
+    return p.copyWith(osv: tool.osvFor(version));
+  }
+
+  Future<PackageInfo> _withEol(RuntimeTool tool, String version) async {
     if (tool.eolProduct == null) {
       return PackageInfo(name: tool.name, installed: version);
     }

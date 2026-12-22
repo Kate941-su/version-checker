@@ -54,6 +54,7 @@ List<PackageInfo> parseNpm(String lsJson, String outdatedJson) {
                   ?.toString() ??
               v,
           outdated: outdated.containsKey(e.key),
+          osv: OsvPackage('npm', e.key, v),
         ),
   ];
 }
@@ -119,6 +120,7 @@ List<PackageInfo> parsePip(String listJson, String outdatedJson) {
         installed: e['version'].toString(),
         latest: latest[e['name']] ?? e['version'].toString(),
         outdated: latest.containsKey(e['name']),
+        osv: OsvPackage('PyPI', e['name'] as String, e['version'].toString()),
       ),
   ];
 }
@@ -180,6 +182,7 @@ List<PackageInfo> parseGem(String list, String outdated) {
         installed: version,
         latest: latest[name] ?? version,
         outdated: latest.containsKey(name),
+        osv: OsvPackage('RubyGems', name, version),
       ),
     );
   }
