@@ -1,11 +1,14 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:version_checker_gui/src/model.dart';
-import 'package:version_checker_gui/src/sources/homebrew.dart';
-import 'package:version_checker_gui/src/sources/languages.dart';
-import 'package:version_checker_gui/src/sources/linux.dart';
-import 'package:version_checker_gui/src/sources/runtimes.dart';
-import 'package:version_checker_gui/src/sources/windows.dart';
-import 'package:version_checker_gui/src/version_compare.dart';
+import 'package:test/test.dart';
+import 'package:version_checker_core/src/model.dart';
+import 'package:version_checker_core/src/runner.dart';
+import 'package:version_checker_core/src/sources/cargo.dart';
+import 'package:version_checker_core/src/sources/homebrew.dart';
+import 'package:version_checker_core/src/sources/languages.dart';
+import 'package:version_checker_core/src/sources/linux.dart';
+import 'package:version_checker_core/src/sources/linux_apps.dart';
+import 'package:version_checker_core/src/sources/runtimes.dart';
+import 'package:version_checker_core/src/sources/windows.dart';
+import 'package:version_checker_core/src/version_compare.dart';
 
 void main() {
   group('compareVersions', () {
@@ -215,4 +218,133 @@ Obsoleting Packages
       expect(p.latest, '3.12.4');
     });
   });
+
+  group('cargo', () {
+    test('install --list', () {
+      final list = parseCargoInstallList('''
+cargo-edit v0.12.2:
+    cargo-add
+    cargo-rm
+ripgrep v14.1.0:
+    rg
+foo v0.1.0 (https://github.com/x/foo#1234abcd):
+    foo
+''');
+      expect(list, [
+        (name: 'cargo-edit', version: '0.12.2', origin: null),
+        (name: 'ripgrep', version: '14.1.0', origin: null),
+        (
+          name: 'foo',
+          version: '0.1.0',
+          origin: 'https://github.com/x/foo#1234abcd',
+        ),
+      ]);
+    });
+    test('索引の URL', () {
+      expect(crateIndexUri('a').toString(), 'https://index.crates.io/1/a');
+      expect(crateIndexUri('ab').toString(), 'https://index.crates.io/2/ab');
+      expect(
+        crateIndexUri('Abc').toString(),
+        'https://index.crates.io/3/a/abc',
+      );
+      expect(
+        crateIndexUri('ripgrep').toString(),
+        'https://index.crates.io/ri/pg/ripgrep',
+      );
+    });
+    test('取り下げとプレリリースを除いた最新版', () {
+      const index = '''
+{"name":"x","vers":"1.9.0","yanked":false}
+{"name":"x","vers":"1.10.0","yanked":false}
+{"name":"x","vers":"1.11.0","yanked":true}
+{"name":"x","vers":"2.0.0-beta.1","yanked":false}
+''';
+      expect(latestCrateVersion(index), '1.10.0');
+      expect(
+        latestCrateVersion('{"vers":"0.1.0-alpha","yanked":false}\n'),
+        '0.1.0-alpha',
+      );
+    });
+    test('fetch（索引を差し替え）', () async {
+      final source = CargoSource(
+        fetchText: (uri) async => '{"vers":"14.1.0","yanked":false}\n{"vers":"14.1.1","yanked":false}\n',
+      );
+      final p = await source.fetch(_FakeRunner('ripgrep v14.1.0:\n    rg\n'));
+      expect(p.single.latest, '14.1.1');
+      expect(p.single.status, PackageStatus.outdated);
+    });
+  });
+
+  group('Flatpak', () {
+    const apps =
+        'Firefox\torg.mozilla.firefox\t122.0\tstable\tflathub\n'
+        'GIMP\torg.gimp.GIMP\t2.10.36\tstable\tflathub\n';
+    const runtimes =
+        'Freedesktop Platform\torg.freedesktop.Platform\t23.08.12\t23.08\tflathub\n'
+        'Freedesktop Platform\torg.freedesktop.Platform\t24.08.1\t24.08\tflathub\n';
+    const updates =
+        'org.mozilla.firefox\t123.0\tstable\n'
+        'org.freedesktop.Platform\t\t23.08\n';
+
+    test('更新あり・ランタイムのブランチ', () {
+      final up = parseFlatpakUpdates(updates);
+      final a = parseFlatpakList(apps, up, runtime: false);
+      final r = parseFlatpakList(runtimes, up, runtime: true);
+      expect(a.map((p) => (p.name, p.latest, p.status)), [
+        ('Firefox', '123.0', PackageStatus.outdated),
+        ('GIMP', '2.10.36', PackageStatus.upToDate),
+      ]);
+      expect(r.map((p) => (p.id, p.latest, p.status)), [
+        ('org.freedesktop.Platform//23.08', '新しいビルド', PackageStatus.outdated),
+        ('org.freedesktop.Platform//24.08', '24.08.1', PackageStatus.upToDate),
+      ]);
+      expect(
+        const FlatpakSource().upgradeCommand(r.first),
+        'flatpak update org.freedesktop.Platform//23.08',
+      );
+    });
+    test('更新を確かめられなかったときは不明', () {
+      final a = parseFlatpakList(apps, null, runtime: false);
+      expect(a.first.status, PackageStatus.unknown);
+      expect(a.first.note, contains('更新を確かめられませんでした'));
+    });
+  });
+
+  test('Snap', () {
+    const list = '''
+Name     Version   Rev    Tracking       Publisher   Notes
+core22   20240111  1122   latest/stable  canonical✓  base
+firefox  122.0-2   3728   latest/stable  mozilla✓    -
+''';
+    const refresh = '''
+Name     Version  Rev   Size   Publisher   Notes
+firefox  123.0-1  3800  281MB  mozilla✓    -
+''';
+    final p = parseSnap(list, refresh);
+    expect(p.map((p) => (p.name, p.latest, p.status, p.note)), [
+      ('core22', '20240111', PackageStatus.upToDate, 'latest/stable'),
+      ('firefox', '123.0-1', PackageStatus.outdated, 'latest/stable'),
+    ]);
+    expect(
+      parseSnap(
+        list,
+        'All snaps up to date.\n',
+      ).every((p) => p.status == PackageStatus.upToDate),
+      isTrue,
+    );
+  });
+}
+
+/// どのコマンドにも同じ出力を返す。
+class _FakeRunner extends CommandRunner {
+  _FakeRunner(this.output) : super.withEnvironment(HostOs.linux, const {});
+  final String output;
+
+  @override
+  Future<CommandResult> run(
+    String exe,
+    List<String> args, {
+    Set<int> okExitCodes = const {0},
+    Duration timeout = const Duration(minutes: 3),
+  }) async => CommandResult(0, output, '');
 }

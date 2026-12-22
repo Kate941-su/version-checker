@@ -1,0 +1,20 @@
+name: version_checker_cli
+description: version_checker_core の CLI とサーバー（JSON API・Prometheus のメトリクス）。
+publish_to: none
+version: 0.2.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+executables:
+  version_checker: version_checker
+
+dependencies:
+  args: ^2.7.0
+  version_checker_core:
+    path: ../version_checker_core
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.30.0

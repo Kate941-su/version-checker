@@ -1,6 +1,8 @@
+import 'cargo.dart';
 import 'homebrew.dart';
 import 'languages.dart';
 import 'linux.dart';
+import 'linux_apps.dart';
 import 'runtimes.dart';
 import 'source.dart';
 import 'windows.dart';
@@ -12,10 +14,13 @@ const List<VersionSource> allSources = [
   AptSource(),
   DnfSource(),
   PacmanSource(),
+  FlatpakSource(),
+  SnapSource(),
   WingetSource(),
   ScoopSource(),
   ChocolateySource(),
   NpmSource(),
   PipSource(),
   GemSource(),
+  CargoSource(),
 ];

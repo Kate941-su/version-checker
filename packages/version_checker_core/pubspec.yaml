@@ -1,0 +1,12 @@
+name: version_checker_core
+description: PC に入っているソフトウェアとライブラリの版を調べ、最新版と比べる（GUI・CLI・サーバーで共通の本体）。
+publish_to: none
+version: 0.2.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.30.0

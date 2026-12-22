@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:version_checker_core/version_checker_core.dart';
+
 import '../app_state.dart';
-import '../model.dart';
+import 'connection_dialog.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key, required this.state});
@@ -43,6 +45,8 @@ class _Sidebar extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
             child: Text('Version Checker', style: theme.textTheme.titleLarge),
           ),
+          _ConnectionCard(state: state),
+          const SizedBox(height: 8),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -84,7 +88,8 @@ class _Sidebar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
-                'この PC に無いもの: ${state.unavailable.map((s) => s.label).join('、')}',
+                '${state.isRemote ? 'このホスト' : 'この PC '}に無いもの: '
+                '${state.unavailable.map((s) => s.label).join('、')}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -97,6 +102,73 @@ class _Sidebar extends StatelessWidget {
 
   static String _countsText(int attention, int total) =>
       attention > 0 ? '要対応 $attention / 全 $total' : '全 $total';
+}
+
+/// 接続先（この PC / サーバー）と、切り替えのボタン。
+class _ConnectionCard extends StatelessWidget {
+  const _ConnectionCard({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = state.connection;
+    final title = switch (c) {
+      LocalConnection() => 'この PC',
+      RemoteConnection(:final url) => url.toString(),
+    };
+    final host = state.host;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => _change(context),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            child: Row(
+              children: [
+                Icon(
+                  state.isRemote ? Icons.dns_outlined : Icons.computer,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      Text(
+                        host == null
+                            ? (state.connectError != null ? '接続できません' : '接続中…')
+                            : '${host.hostname}（${host.os.name}）',
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.swap_horiz, size: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _change(BuildContext context) async {
+    final next = await showConnectionDialog(context, state.connection);
+    if (next != null) await state.setConnection(next);
+  }
 }
 
 class _SourceTile extends StatelessWidget {
@@ -148,6 +220,9 @@ class _Main extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (state.connectError != null) {
+      return _ConnectError(state: state);
+    }
     final selected = state.selected;
     final rows = state.rows;
     final showSource = selected == null;
@@ -170,7 +245,7 @@ class _Main extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       selected?.source.description ??
-                          _lastCheckedText(state.lastChecked),
+                          _lastCheckedText(state.oldestCheck),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -274,9 +349,13 @@ class _Main extends StatelessWidget {
   }
 
   static String _lastCheckedText(DateTime? t) {
-    if (t == null) return 'この PC のパッケージマネージャーとツールを調べています';
+    if (t == null) return 'パッケージマネージャーとツールを調べています';
     String two(int n) => n.toString().padLeft(2, '0');
-    return '最後に調べた時刻 ${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+    final now = DateTime.now();
+    final date = t.year == now.year && t.month == now.month && t.day == now.day
+        ? ''
+        : '${t.month}/${t.day} ';
+    return '調べた時刻 $date${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
   }
 
   static void _copyTable(BuildContext context, List<PackageRow> rows) {
@@ -356,7 +435,7 @@ class _PackageRowView extends StatelessWidget {
     );
     const mono = TextStyle(fontFamily: 'monospace', fontSize: 13);
     final upgrade = p.status == PackageStatus.outdated
-        ? row.source.upgradeCommand(p)
+        ? p.upgradeCommand
         : null;
     final sub = [
       if (p.id != null && p.id != p.name) p.id!,
@@ -514,6 +593,44 @@ class _Footer extends StatelessWidget {
         '$count 件を表示',
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class _ConnectError extends StatelessWidget {
+  const _ConnectError({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('接続できませんでした', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            _ErrorBox(message: state.connectError!),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                OutlinedButton(
+                  onPressed: () => state.setConnection(const LocalConnection()),
+                  child: const Text('この PC を調べる'),
+                ),
+                const SizedBox(width: 12),
+                FilledButton(
+                  onPressed: state.init,
+                  child: const Text('もう一度つなぐ'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
