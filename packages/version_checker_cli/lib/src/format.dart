@@ -2,6 +2,12 @@ import 'dart:convert';
 
 import 'package:version_checker_core/version_checker_core.dart';
 
+/// 表示に使う文言表。言語の切り替えは後で入れる（今は日本語）。
+const MessageCatalog ui = MessageCatalog.ja;
+
+/// パッケージの補足を 1 行にする。
+String noteText(PackageInfo p) => ui.renderAll(p.notes);
+
 /// 状態で絞り込む。
 enum Filter {
   all,
@@ -64,7 +70,7 @@ String formatCsv(HostReport r, Filter filter) {
     for (final p in s.packages) {
       if (!filter.matches(p)) continue;
       b.write(
-        '${[s.source.id, p.name, p.id, p.installed, p.latest, statusName(p.status), p.note, '${p.vulns.length}', p.worstSeverity?.name, p.vulns.map((v) => v.id).join(' ')].map(q).join(',')}\r\n',
+        '${[s.source.id, p.name, p.id, p.installed, p.latest, statusName(p.status), noteText(p), '${p.vulns.length}', p.worstSeverity?.name, p.vulns.map((v) => v.id).join(' ')].map(q).join(',')}\r\n',
       );
     }
   }
@@ -85,7 +91,7 @@ String formatTable(HostReport r, Filter filter, {bool color = false}) {
         p.latest ?? '-',
         statusName(p.status),
         vulnSummary(p),
-        p.note ?? '',
+        noteText(p),
       ]);
       pkgs.add(p);
     }

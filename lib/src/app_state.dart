@@ -1,6 +1,19 @@
 import 'package:flutter/foundation.dart';
 import 'package:version_checker_core/version_checker_core.dart';
 
+/// 表示に使う文言表。言語の切り替えは後で入れる（今は日本語）。
+const MessageCatalog ui = MessageCatalog.ja;
+
+/// ソースの名前と説明を表示の言語で。
+extension SourceInfoText on SourceInfo {
+  String get displayLabel => ui.sourceLabel(id, fallback: label);
+  String get displayDescription =>
+      ui.sourceDescription(id, fallback: description);
+}
+
+/// 例外を表示の言語の文にする。
+String errorText(Object e) => e is CodedException ? ui.render(e.message) : '$e';
+
 /// データをどこから取るか。
 sealed class Connection {
   const Connection();
@@ -165,7 +178,7 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       if (gen != _generation) return;
       _backend = null;
-      connectError = e.toString();
+      connectError = errorText(e);
     }
     initializing = false;
     notifyListeners();
@@ -201,13 +214,13 @@ class AppState extends ChangeNotifier {
         ..packages = r.packages
         ..elapsed = r.elapsed
         ..checkedAt = r.checkedAt.toLocal()
-        ..error = r.error
-        ..vulnError = r.vulnError
+        ..error = r.error == null ? null : ui.render(r.error!)
+        ..vulnError = r.vulnError == null ? null : ui.render(r.vulnError!)
         ..state = r.ok ? LoadState.done : LoadState.failed;
     } catch (e) {
       if (gen != _generation) return;
       s
-        ..error = e.toString()
+        ..error = errorText(e)
         ..state = LoadState.failed;
     }
     notifyListeners();

@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'backend.dart';
-import 'model.dart';
+
+import 'package:version_checker_protocol/version_checker_protocol.dart';
 
 /// サーバー（`version_checker serve`）の JSON API を使う [VersionBackend]。
 class VersionCheckerClient implements VersionBackend {
@@ -47,7 +48,9 @@ class VersionCheckerClient implements VersionBackend {
       final res = await req.close().timeout(const Duration(minutes: 5));
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) {
-        final msg = _errorMessage(body) ?? body;
+        // 表示の言語の切り替えは後で入れる（今は日本語）。
+        final error = ApiError.tryParse(body)?.message;
+        final msg = error == null ? body : MessageCatalog.ja.render(error);
         throw VersionClientException(
           '$method $uri: HTTP ${res.statusCode} $msg',
         );
@@ -57,14 +60,6 @@ class VersionCheckerClient implements VersionBackend {
       throw VersionClientException('$uri に接続できませんでした: ${e.message}');
     } finally {
       client.close();
-    }
-  }
-
-  static String? _errorMessage(String body) {
-    try {
-      return (jsonDecode(body) as Map)['error'] as String?;
-    } catch (_) {
-      return null;
     }
   }
 }

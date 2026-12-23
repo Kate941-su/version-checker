@@ -1,4 +1,4 @@
-import 'model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
 
 /// 版のデータを渡す窓口。GUI や CLI はこれだけに頼る。
 ///
@@ -13,31 +13,6 @@ abstract interface class VersionBackend {
 
   /// [id] のソースの結果。[refresh] が false なら、手元にある結果を返してよい。
   Future<SourceReport> check(String id, {bool refresh = true});
-}
-
-/// ホストの説明。
-class HostInfo {
-  const HostInfo({
-    required this.hostname,
-    required this.os,
-    required this.osVersion,
-  });
-
-  final String hostname;
-  final HostOs os;
-  final String osVersion;
-
-  Map<String, Object?> toJson() => {
-    'hostname': hostname,
-    'os': os.name,
-    'osVersion': osVersion,
-  };
-
-  factory HostInfo.fromJson(Map<String, Object?> j) => HostInfo(
-    hostname: j['hostname'] as String? ?? '',
-    os: HostOs.values.byName(j['os'] as String),
-    osVersion: j['osVersion'] as String? ?? '',
-  );
 }
 
 /// 使えるソースをすべて（[only] があればその ID だけ）並べて調べる。

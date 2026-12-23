@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../http.dart';
-import '../model.dart';
+
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import '../runner.dart';
-import '../version_compare.dart';
 import 'source.dart';
 
 /// cargo install で入れたコマンド。最新版は crates.io の索引（index.crates.io）から取る。
@@ -15,10 +16,6 @@ class CargoSource extends VersionSource {
 
   @override
   String get id => 'cargo';
-  @override
-  String get label => 'cargo';
-  @override
-  String get description => 'cargo install で入れたコマンド（最新版は crates.io）';
   @override
   Set<HostOs> get platforms => HostOs.values.toSet();
 
@@ -32,7 +29,11 @@ class CargoSource extends VersionSource {
     return mapLimited(installed, 8, (c) async {
       // git やローカルのパスから入れたものは crates.io の版と比べられない。
       if (c.origin != null) {
-        return PackageInfo(name: c.name, installed: c.version, note: c.origin);
+        return PackageInfo(
+          name: c.name,
+          installed: c.version,
+          notes: [Message.raw(c.origin!)],
+        );
       }
       try {
         final body = await fetchText(crateIndexUri(c.name));
@@ -46,13 +47,13 @@ class CargoSource extends VersionSource {
         return PackageInfo(
           name: c.name,
           installed: c.version,
-          note: 'crates.io に見つかりません',
+          notes: [Messages.notOnCratesIo],
         );
       } catch (_) {
         return PackageInfo(
           name: c.name,
           installed: c.version,
-          note: 'crates.io に接続できませんでした',
+          notes: [Messages.cratesUnreachable],
           osv: OsvPackage('crates.io', c.name, c.version),
         );
       }

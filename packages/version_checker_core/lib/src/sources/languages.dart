@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import '../model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import '../runner.dart';
 import 'source.dart';
 
@@ -10,10 +11,6 @@ class NpmSource extends VersionSource {
 
   @override
   String get id => 'npm';
-  @override
-  String get label => 'npm (global)';
-  @override
-  String get description => 'npm install -g で入れたパッケージ';
   @override
   Set<HostOs> get platforms => HostOs.values.toSet();
 
@@ -65,10 +62,6 @@ class PipSource extends VersionSource {
 
   @override
   String get id => 'pip';
-  @override
-  String get label => 'pip';
-  @override
-  String get description => 'PATH の先頭にある Python に入っているパッケージ';
   @override
   Set<HostOs> get platforms => HostOs.values.toSet();
 
@@ -131,10 +124,6 @@ class GemSource extends VersionSource {
 
   @override
   String get id => 'gem';
-  @override
-  String get label => 'RubyGems';
-  @override
-  String get description => 'gem で入れたパッケージ';
   @override
   Set<HostOs> get platforms => HostOs.values.toSet();
 

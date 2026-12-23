@@ -7,6 +7,7 @@ environment:
   sdk: ^3.14.0
 
 workspace:
+  - packages/version_checker_protocol
   - packages/version_checker_core
   - packages/version_checker_cli
 

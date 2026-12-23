@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "reportId": "6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f",
+  "deviceId": "0b7e6c5d-4a3b-4c2d-8e1f-9a8b7c6d5e4f",
+  "agentVersion": "0.2.0",
+  "sentAt": "2026-12-22T09:00:05.000Z",
+  "host": {
+    "hostname": "devbox-01",
+    "os": "linux",
+    "osVersion": "Debian GNU/Linux 12 (bookworm)",
+    "checkedAt": "2026-12-22T09:00:00.000Z",
+    "summary": {
+      "total": 5,
+      "upToDate": 1,
+      "outdated": 2,
+      "endOfLife": 1,
+      "unknown": 1,
+      "vulnerable": 2
+    },
+    "sources": [
+      {
+        "source": {
+          "id": "runtimes",
+          "label": "Developer tools",
+          "description": "Git, Node.js, Python and other tools; latest versions and support dates from endoflife.date",
+          "available": true
+        },
+        "checkedAt": "2026-12-22T09:00:00.000Z",
+        "elapsedMs": 1200,
+        "ok": true,
+        "vulnError": {
+          "code": "vulnCheckFailed",
+          "params": {
+            "detail": "HTTP 503"
+          },
+          "text": "Could not check vulnerabilities: HTTP 503"
+        },
+        "summary": {
+          "total": 2,
+          "upToDate": 0,
+          "outdated": 0,
+          "endOfLife": 1,
+          "unknown": 1,
+          "vulnerable": 1
+        },
+        "packages": [
+          {
+            "name": "Node.js",
+            "installed": "18.20.4",
+            "latest": "18.20.8",
+            "status": "endOfLife",
+            "notes": [
+              {
+                "code": "eolCycle",
+                "params": {
+                  "cycle": "18"
+                },
+                "text": "v18 series"
+              },
+              {
+                "code": "supportUntil",
+                "params": {
+                  "date": "2025-04-30"
+                },
+                "text": "supported until 2025-04-30"
+              },
+              {
+                "code": "newestCycle",
+                "params": {
+                  "version": "24.1.0"
+                },
+                "text": "newest series is 24.1.0"
+              }
+            ],
+            "eol": true,
+            "osv": {
+              "ecosystem": "Node.js",
+              "name": "node",
+              "version": "18.20.4"
+            },
+            "vulns": [
+              {
+                "id": "NODE-SECURITY-v18.20.5",
+                "summary": "v18.20.5 is a security release",
+                "severity": "unknown",
+                "fixed": "18.20.5",
+                "url": "https://nodejs.org/en/blog/vulnerability"
+              }
+            ]
+          },
+          {
+            "name": "kubectl",
+            "installed": "1.30.0",
+            "latest": null,
+            "status": "unknown",
+            "notes": [
+              {
+                "code": "eolUnreachable",
+                "text": "could not reach endoflife.date"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "source": {
+          "id": "apt",
+          "label": "apt",
+          "description": "Packages installed with dpkg (latest versions from the last apt update)",
+          "available": true
+        },
+        "checkedAt": "2026-12-22T09:00:00.000Z",
+        "elapsedMs": 340,
+        "ok": true,
+        "summary": {
+          "total": 2,
+          "upToDate": 1,
+          "outdated": 1,
+          "endOfLife": 0,
+          "unknown": 0,
+          "vulnerable": 1
+        },
+        "packages": [
+          {
+            "name": "bash",
+            "installed": "5.2.15-2+b2",
+            "latest": "5.2.15-2+b2",
+            "status": "upToDate",
+            "outdated": false,
+            "osv": {
+              "ecosystem": "Debian:12",
+              "name": "bash",
+              "version": "5.2.15-2+b2"
+            }
+          },
+          {
+            "name": "libcurl4",
+            "installed": "7.88.1-10+deb12u5",
+            "latest": "7.88.1-10+deb12u8",
+            "status": "outdated",
+            "notes": [
+              {
+                "code": "sourcePackage",
+                "params": {
+                  "name": "curl"
+                },
+                "text": "source package: curl"
+              }
+            ],
+            "outdated": true,
+            "upgradeCommand": "sudo apt install --only-upgrade libcurl4",
+            "osv": {
+              "ecosystem": "Debian:12",
+              "name": "curl",
+              "version": "7.88.1-10+deb12u5"
+            },
+            "vulns": [
+              {
+                "id": "DEBIAN-CVE-2024-2398",
+                "summary": "HTTP/2 push headers memory-leak",
+                "severity": "high",
+                "fixed": "7.88.1-10+deb12u6",
+                "aliases": [
+                  "CVE-2024-2398"
+                ],
+                "url": "https://osv.dev/vulnerability/DEBIAN-CVE-2024-2398"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "source": {
+          "id": "flatpak",
+          "label": "Flatpak",
+          "description": "Flatpak apps and runtimes (latest versions from each remote)",
+          "available": true
+        },
+        "checkedAt": "2026-12-22T09:00:00.000Z",
+        "elapsedMs": 800,
+        "ok": true,
+        "summary": {
+          "total": 1,
+          "upToDate": 0,
+          "outdated": 1,
+          "endOfLife": 0,
+          "unknown": 0,
+          "vulnerable": 0
+        },
+        "packages": [
+          {
+            "name": "Example App",
+            "id": "org.example.App",
+            "installed": "3.1",
+            "latest": null,
+            "status": "outdated",
+            "notes": [
+              {
+                "code": "raw",
+                "text": "flathub"
+              },
+              {
+                "code": "newBuildAvailable",
+                "text": "a newer build is available"
+              }
+            ],
+            "outdated": true,
+            "upgradeCommand": "flatpak update org.example.App"
+          }
+        ]
+      },
+      {
+        "source": {
+          "id": "snap",
+          "label": "Snap",
+          "description": "Packages installed with snap (latest versions from the tracked channel)",
+          "available": true
+        },
+        "checkedAt": "2026-12-22T09:00:00.000Z",
+        "elapsedMs": 30000,
+        "ok": false,
+        "error": {
+          "code": "commandTimeout",
+          "params": {
+            "command": "snap list",
+            "seconds": "30"
+          },
+          "text": "snap list did not finish within 30 seconds"
+        },
+        "summary": {
+          "total": 0,
+          "upToDate": 0,
+          "outdated": 0,
+          "endOfLife": 0,
+          "unknown": 0,
+          "vulnerable": 0
+        },
+        "packages": []
+      }
+    ]
+  }
+}

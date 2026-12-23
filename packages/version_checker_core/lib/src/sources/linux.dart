@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import '../runner.dart';
 import 'source.dart';
 
@@ -11,10 +12,6 @@ class AptSource extends VersionSource {
 
   @override
   String get id => 'apt';
-  @override
-  String get label => 'apt';
-  @override
-  String get description => 'dpkg で入っているパッケージ（最新版は前回の apt update の情報）';
   @override
   Set<HostOs> get platforms => {HostOs.linux};
 
@@ -107,7 +104,7 @@ List<PackageInfo> parseDpkgQuery(
         installed: version,
         latest: latest ?? version,
         outdated: latest != null,
-        note: srcName != name ? 'ソース: $srcName' : null,
+        notes: [if (srcName != name) Messages.sourcePackage(srcName)],
         osv: ecosystem == null
             ? null
             : OsvPackage(ecosystem, srcName, srcVersion),
@@ -123,10 +120,6 @@ class DnfSource extends VersionSource {
 
   @override
   String get id => 'dnf';
-  @override
-  String get label => 'dnf';
-  @override
-  String get description => 'rpm で入っているパッケージ';
   @override
   Set<HostOs> get platforms => {HostOs.linux};
 
@@ -168,10 +161,6 @@ class PacmanSource extends VersionSource {
 
   @override
   String get id => 'pacman';
-  @override
-  String get label => 'pacman';
-  @override
-  String get description => 'pacman で入っているパッケージ（最新版は前回の同期の情報）';
   @override
   Set<HostOs> get platforms => {HostOs.linux};
 

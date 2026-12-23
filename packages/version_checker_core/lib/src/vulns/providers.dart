@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../http.dart';
-import '../model.dart';
+
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import 'osv_match.dart';
 import 'osv_offline.dart';
 
@@ -148,7 +150,7 @@ List<Vulnerability> nodeSecurityReleases(
     list.add(
       Vulnerability(
         id: 'NODE-SECURITY-v$v',
-        summary: 'v$v はセキュリティ修正を含むリリースです',
+        summary: 'v$v is a security release',
         fixed: v,
       ),
     );
@@ -178,7 +180,7 @@ class VulnScanner {
 
   /// 脆弱性を付けた一覧と、調べられなかった情報源の理由（無ければ null）を返す。
   /// Debian・Ubuntu は HIGH 以上だけを残す。
-  Future<(List<PackageInfo>, String?)> annotate(
+  Future<(List<PackageInfo>, Message?)> annotate(
     List<PackageInfo> packages,
   ) async {
     final byProvider = <VulnProvider, List<OsvPackage>>{};
@@ -210,7 +212,7 @@ class VulnScanner {
     ];
     return (
       result,
-      errors.isEmpty ? null : '脆弱性を調べられませんでした: ${errors.join(' / ')}',
+      errors.isEmpty ? null : Messages.vulnCheckFailed(errors.join(' / ')),
     );
   }
 

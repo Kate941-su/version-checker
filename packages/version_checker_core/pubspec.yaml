@@ -7,6 +7,10 @@ resolution: workspace
 environment:
   sdk: ^3.14.0
 
+dependencies:
+  version_checker_protocol:
+    path: ../version_checker_protocol
+
 dev_dependencies:
   lints: ^6.0.0
   test: ^1.30.0

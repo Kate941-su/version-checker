@@ -210,7 +210,7 @@ void main() {
         list.first.osv,
         const OsvPackage('Debian:12', 'curl', '7.88.1-10'),
       );
-      expect(list.first.note, 'ソース: curl');
+      expect(list.first.notes, [Messages.sourcePackage('curl')]);
       expect(list.last.osv, const OsvPackage('Debian:12', 'bash', '5.2-1'));
       expect(parseDpkgQuery('ii \tbash\t5.2-1\n', const {}).single.osv, isNull);
     });
@@ -272,7 +272,8 @@ void main() {
         ),
       ]);
       expect(list.single.name, 'a');
-      expect(err, contains('だめ'));
+      expect(err!.code, 'vulnCheckFailed');
+      expect(err.params['detail'], contains('だめ'));
     });
 
     test('JSON にして戻しても同じ', () {

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
 
 /// コマンドの結果。
 class CommandResult {
@@ -13,11 +13,10 @@ class CommandResult {
 }
 
 /// コマンドが失敗したとき。
-class CommandException implements Exception {
+class CommandException extends CodedException {
   CommandException(this.message);
-  final String message;
   @override
-  String toString() => message;
+  final Message message;
 }
 
 /// 外部コマンドを実行する。GUI から起動すると PATH が短い（macOS の Finder 起動など）ため、
@@ -121,9 +120,9 @@ class CommandRunner {
         stderrEncoding: const Utf8Codec(allowMalformed: true),
       ).timeout(timeout);
     } on TimeoutException {
-      throw CommandException('$cmd が ${timeout.inSeconds} 秒で終わりませんでした');
+      throw CommandException(Messages.commandTimeout(cmd, timeout.inSeconds));
     } on ProcessException catch (e) {
-      throw CommandException('$cmd を実行できませんでした: ${e.message}');
+      throw CommandException(Messages.commandNotRunnable(cmd, e.message));
     }
     final result = CommandResult(
       r.exitCode,
@@ -135,7 +134,7 @@ class CommandRunner {
           ? result.stderr.trim()
           : result.stdout.trim();
       throw CommandException(
-        '$cmd が失敗しました（終了コード ${r.exitCode}）\n${_tail(err)}',
+        Messages.commandFailed(cmd, r.exitCode, _tail(err)),
       );
     }
     return result;

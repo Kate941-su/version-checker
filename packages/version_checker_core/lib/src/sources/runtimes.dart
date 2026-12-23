@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../http.dart';
-import '../model.dart';
+
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import '../runner.dart';
-import '../version_compare.dart';
 import 'source.dart';
 
 /// 調べる開発ツール・ランタイム。
@@ -74,11 +75,6 @@ class RuntimeSource extends VersionSource {
   @override
   String get id => 'runtimes';
   @override
-  String get label => '開発ツール本体';
-  @override
-  String get description =>
-      'Git・Node.js・Python などの本体。最新版とサポート期限は endoflife.date から';
-  @override
   Set<HostOs> get platforms => HostOs.values.toSet();
 
   @override
@@ -89,7 +85,7 @@ class RuntimeSource extends VersionSource {
     final items = await Future.wait(runtimeTools.map((t) => _check(runner, t)));
     return [
       PackageInfo(
-        name: 'OS（${Platform.operatingSystem}）',
+        name: 'OS (${Platform.operatingSystem})',
         installed: Platform.operatingSystemVersion,
       ),
       ...items.whereType<PackageInfo>(),
@@ -130,7 +126,7 @@ class RuntimeSource extends VersionSource {
       return PackageInfo(
         name: tool.name,
         installed: version,
-        note: 'endoflife.date に接続できませんでした',
+        notes: [Messages.eolUnreachable],
       );
     }
   }
@@ -159,23 +155,23 @@ PackageInfo matchEolCycle(
       name: name,
       installed: installed,
       latest: newest,
-      note: '系列が見つかりません',
+      notes: [Messages.cycleNotFound],
     );
   }
   final eol = match['eol'];
   final eolDate = eol is String ? DateTime.tryParse(eol) : null;
   final isEol = eol == true || (eolDate != null && !eolDate.isAfter(today));
-  final notes = <String>[
-    'v${match['cycle']} 系',
-    if (eolDate != null) 'サポート期限 ${eol as String}',
+  final notes = [
+    Messages.eolCycle('${match['cycle']}'),
+    if (eolDate != null) Messages.supportUntil(eol as String),
     if (newest != null && newest != match['latest']?.toString())
-      '最新の系列は $newest',
+      Messages.newestCycle(newest),
   ];
   return PackageInfo(
     name: name,
     installed: installed,
     latest: match['latest']?.toString(),
     eol: isEol,
-    note: notes.join(' / '),
+    notes: notes,
   );
 }
