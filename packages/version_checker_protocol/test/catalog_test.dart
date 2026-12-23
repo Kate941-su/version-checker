@@ -44,6 +44,17 @@ void main() {
       Messages.sourceNotFound('x'),
       Messages.notFound,
       Messages.internalError('oops'),
+      Messages.invalidEnrollToken,
+      Messages.badRequest(r'$.host: missing'),
+      Messages.deviceMismatch,
+      Messages.rateLimited(60),
+      Messages.serverBusy(30),
+      Messages.payloadTooLarge,
+      Messages.loginFailed,
+      Messages.loginRequired,
+      Messages.forbidden,
+      Messages.emailTaken,
+      Messages.lastOwner,
     ];
     // ソース以外のコードがすべて試されていること（足し忘れを見つける）。
     expect(

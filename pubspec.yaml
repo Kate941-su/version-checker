@@ -10,6 +10,8 @@ workspace:
   - packages/version_checker_protocol
   - packages/version_checker_core
   - packages/version_checker_cli
+  - packages/version_checker_admin_server
+  - apps/admin_web
 
 dependencies:
   flutter:

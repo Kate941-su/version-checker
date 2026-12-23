@@ -1,0 +1,8 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - web/**
+    # gen-l10n が作るファイル
+    - lib/l10n/app_localizations*.dart

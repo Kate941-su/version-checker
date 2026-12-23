@@ -1,0 +1,39 @@
+name: version_checker_admin_web
+description: "admin の管理画面（Flutter Web）。多数の端末の版をまとめて見る"
+publish_to: 'none'
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+  http: ^1.5.0
+  intl: any
+  material_ui: ^1.1.0
+  version_checker_admin_server:
+    path: ../../packages/version_checker_admin_server
+  web: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true
+  # 文字のフォントは同梱する（Flutter Web は標準では fonts.gstatic.com から読むため。
+  # インターネットにつながらない社内サーバーでも文字が出るように）。ライセンスは fonts/OFL.txt
+  fonts:
+    - family: NotoSansJP
+      fonts:
+        - asset: fonts/NotoSansJP-Regular.otf
+        - asset: fonts/NotoSansJP-Bold.otf
+          weight: 700

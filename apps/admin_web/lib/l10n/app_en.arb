@@ -1,0 +1,313 @@
+{
+  "@@locale": "en",
+  "appTitle": "Version Checker admin",
+  "signInTitle": "Sign in to Version Checker admin",
+  "email": "Email address",
+  "password": "Password",
+  "signIn": "Sign in",
+  "signOut": "Sign out",
+  "language": "Language",
+  "languageSystem": "Browser default",
+  "navDashboard": "Dashboard",
+  "navDevices": "Devices",
+  "navPackages": "Package search",
+  "navSettings": "Settings",
+  "retry": "Retry",
+  "refresh": "Refresh",
+  "loadFailed": "Could not load: {error}",
+  "@loadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "cardDevices": "Devices",
+  "cardReported24h": "Reported in the last 24 h",
+  "cardStale": "Stopped reporting",
+  "cardStaleHint": "No report for {hours} h or more",
+  "@cardStaleHint": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "cardNeverReported": "{count} never reported",
+  "@cardNeverReported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cardWithOutdated": "With updates available",
+  "cardWithEol": "With end-of-life software",
+  "vulnDevicesTitle": "Devices with vulnerabilities",
+  "topOutdatedTitle": "Packages most often out of date",
+  "devicesCount": "{count, plural, =1{1 device} other{{count} devices}}",
+  "@devicesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osTitle": "Operating systems",
+  "agentTitle": "Agent versions",
+  "noData": "No data yet",
+  "noDevicesYet": "No device has enrolled yet. Issue an enrollment token in Settings, then run version_checker enroll on each computer.",
+  "searchHostname": "Search host names",
+  "allOs": "All OSes",
+  "filterAll": "All",
+  "filterAttention": "Needs attention",
+  "filterOutdated": "Updates available",
+  "filterEol": "End of life",
+  "filterVuln": "Vulnerable",
+  "filterStale": "Stopped reporting",
+  "filterFailed": "Check failed",
+  "colHost": "Host",
+  "colOs": "OS",
+  "colLastReport": "Last report",
+  "colAgent": "Agent",
+  "colPackages": "Packages",
+  "colOutdated": "Updates",
+  "colEol": "EOL",
+  "colVulns": "Vulnerabilities",
+  "colName": "Name",
+  "colSource": "Source",
+  "colInstalled": "Installed",
+  "colLatest": "Latest",
+  "colStatus": "Status",
+  "never": "Never",
+  "agentOutdatedTip": "Older than the newest agent reporting to this admin",
+  "pageOf": "Page {page} of {pages} · {total} total",
+  "@pageOf": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "pages": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "previous": "Previous",
+  "next": "Next",
+  "statusUpToDate": "Up to date",
+  "statusOutdated": "Update available",
+  "statusEol": "End of life",
+  "statusUnknown": "Unknown",
+  "deviceEnrolled": "Enrolled {date}",
+  "@deviceEnrolled": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceLastReport": "Last report {time}",
+  "@deviceLastReport": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceAgent": "Agent {version}",
+  "@deviceAgent": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteDevice": "Delete device",
+  "deleteDeviceConfirm": "Delete {host}? Its device token stops working; it must enroll again to report.",
+  "@deleteDeviceConfirm": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "noReportYet": "This device has not reported yet.",
+  "allSources": "All sources",
+  "packageCount": "{count, plural, =1{1 package} other{{count} packages}}",
+  "@packageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "copyUpgrade": "Copy update command: {command}",
+  "@copyUpgrade": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "copied": "Copied",
+  "checkedAt": "Checked {time}",
+  "@checkedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vulnDialogTitle": "Vulnerabilities in {name} {version} ({count})",
+  "@vulnDialogTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fixedIn": "Fixed in {version}",
+  "@fixedIn": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "notFixed": "Not fixed yet",
+  "close": "Close",
+  "searchName": "Package name",
+  "exactMatch": "Exact name",
+  "versionCondition": "Version (e.g. <20, >=1.2.3)",
+  "statusAny": "Any status",
+  "vulnId": "CVE / OSV ID",
+  "search": "Search",
+  "searchHint": "Search the packages on every device by name, version range, status or vulnerability ID.",
+  "noResults": "No matches",
+  "truncated": "Too many matches; only the first part was checked. Narrow the search.",
+  "settingsGeneral": "General",
+  "tenantName": "Organization name",
+  "staleAfterHours": "Hours without a report before a device counts as stopped",
+  "retentionDays": "Days to keep reports",
+  "save": "Save",
+  "saved": "Saved",
+  "invalidNumber": "Enter a whole number",
+  "enrollTokens": "Enrollment tokens",
+  "enrollTokensHint": "A computer uses an enrollment token once, to register. Revoking a token stops new enrollments; devices already enrolled keep reporting.",
+  "newToken": "Issue token",
+  "tokenLabel": "Label (e.g. laptops)",
+  "expiresInDays": "Valid for (days, empty = no limit)",
+  "issue": "Issue",
+  "tokenIssuedTitle": "Enrollment token issued",
+  "tokenIssuedBody": "Copy it now. It will not be shown again.",
+  "enrollCommand": "Run this on each computer:",
+  "copy": "Copy",
+  "revoke": "Revoke",
+  "revokeConfirm": "Revoke the token \"{label}\"? Computers can no longer enroll with it.",
+  "@revokeConfirm": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "tokenRevoked": "Revoked",
+  "tokenExpired": "Expired",
+  "tokenActive": "Active",
+  "tokenUsed": "{count, plural, =0{Not used yet} =1{Used once} other{Used {count} times}}",
+  "@tokenUsed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tokenCreated": "Issued {date} by {who}",
+  "@tokenCreated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "who": {
+        "type": "String"
+      }
+    }
+  },
+  "tokenExpires": "valid until {date}",
+  "@tokenExpires": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "noTokens": "No enrollment tokens yet",
+  "users": "Administrators",
+  "addUser": "Add administrator",
+  "role": "Role",
+  "roleOwner": "Owner: everything, including administrators",
+  "roleAdmin": "Admin: tokens, devices and settings",
+  "roleViewer": "Viewer: view only",
+  "passwordMin": "At least 10 characters",
+  "add": "Add",
+  "removeUser": "Remove",
+  "removeUserConfirm": "Remove {email} from the administrators?",
+  "@removeUserConfirm": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "you": "you",
+  "auditLog": "Activity log",
+  "viewerReadOnly": "You have view-only access.",
+  "justNow": "just now",
+  "minutesAgo": "{n} min ago",
+  "@minutesAgo": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "hoursAgo": "{n} h ago",
+  "@hoursAgo": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "daysAgo": "{count, plural, =1{1 day ago} other{{count} days ago}}",
+  "@daysAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sourceErrorsTitle": "Sources that could not be checked",
+  "osVersionLine": "{os} · {version}",
+  "@osVersionLine": {
+    "placeholders": {
+      "os": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  }
+}

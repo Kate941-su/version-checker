@@ -1,0 +1,59 @@
+# デモ: compose.yaml に、client（agent）のコンテナを 3 台足す。
+#
+#   docker compose -f deploy/admin/compose.yaml -f deploy/admin/compose.demo.yaml up --build -d
+#
+# 3 台はそれぞれ別のイメージ（Node.js 18・Python 3.9・Debian）なので、サポート終了や
+# 更新ありの端末が admin の画面に並ぶ。DEMO_VULNS=api にすると脆弱性も調べる
+# （そのときはコンテナに入っているパッケージの名前と版を OSV.dev に送る）。
+services:
+  admin:
+    environment:
+      # デモの client が使う登録トークン（.env の ADMIN_ENROLL_TOKEN があればそちら）
+      ADMIN_ENROLL_TOKEN: ${ADMIN_ENROLL_TOKEN:-demo-enroll-token-0123456789abcdef}
+      # デモは 1 分ごとに送るので、端末ごとの回数の制限をゆるめる
+      ADMIN_REPORT_INTERVAL_SECONDS: "60"
+      ADMIN_DEVICE_RATE_PER_HOUR: "120"
+
+  client-web:
+    build: &client-build
+      context: ../..
+      dockerfile: deploy/admin/demo-client.Dockerfile
+      args:
+        BASE: node:18-bookworm-slim
+    hostname: web-01
+    depends_on: [admin]
+    # 登録した端末トークンを残す（作り直しても同じ端末のまま）
+    volumes: [client-web-config:/root/.config/version_checker]
+    environment: &client-env
+      ADMIN_URL: http://admin:8080
+      ADMIN_ENROLL_TOKEN: ${ADMIN_ENROLL_TOKEN:-demo-enroll-token-0123456789abcdef}
+      DEMO_INTERVAL: "60"
+      DEMO_VULNS: ${DEMO_VULNS:-off}
+    restart: unless-stopped
+
+  client-ml:
+    build:
+      <<: *client-build
+      args:
+        BASE: python:3.9-slim-bookworm
+    hostname: ml-02
+    depends_on: [admin]
+    volumes: [client-ml-config:/root/.config/version_checker]
+    environment: *client-env
+    restart: unless-stopped
+
+  client-db:
+    build:
+      <<: *client-build
+      args:
+        BASE: debian:trixie-slim
+    hostname: db-03
+    depends_on: [admin]
+    volumes: [client-db-config:/root/.config/version_checker]
+    environment: *client-env
+    restart: unless-stopped
+
+volumes:
+  client-web-config:
+  client-ml-config:
+  client-db-config:

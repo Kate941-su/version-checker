@@ -1,6 +1,11 @@
-# イメージに要るのは Dart のパッケージとロックだけ（GUI・build/ などは送らない）
+# イメージに要るのは Dart のパッケージ・管理画面・ロックだけ（GUI・build/ などは送らない）
 *
 !pubspec.lock
+!pubspec.yaml
 !packages/
+!apps/admin_web/
+!deploy/admin/demo-client.sh
 packages/**/.dart_tool/
 packages/**/build/
+apps/admin_web/.dart_tool/
+apps/admin_web/build

@@ -1,0 +1,7 @@
+# HTTPS の入口。ADMIN_DOMAIN の証明書を Let's Encrypt で自動でとり、自動で更新する。
+# 外から見えないサーバーでは DNS で確認する方式に変える（https://caddyserver.com/docs/automatic-https）。
+# 社内の認証局の証明書を使うなら tls の行で指定し、client は --ca-cert を付ける。
+{$ADMIN_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy admin:8080
+}
