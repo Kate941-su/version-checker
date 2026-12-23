@@ -100,6 +100,21 @@ version_checker serve --vulns offline --vulns-dir /var/cache/version-checker   #
 
 `/metrics` は jetstack/version-checker と同じ名前の `version_checker_is_latest_version`（最新なら 1）を出すので、同じ Grafana のダッシュボードやアラートの考え方を使えます。ほかに `version_checker_vulnerabilities`（重大度ごとの脆弱性の数）・`version_checker_end_of_life`・`version_checker_source_up`・`version_checker_last_check_timestamp_seconds` があります。
 
+### Docker
+
+```sh
+docker compose up --build                                   # http://127.0.0.1:8080 で serve を立てる
+VERSION_CHECKER_PORT=18080 docker compose up --build        # ポートを変える
+VERSION_CHECKER_TOKEN=XXX docker compose up --build         # トークンを付ける
+docker compose run --rm server check --filter attention     # 1 回だけ調べる（引数は CLI と同じ）
+```
+
+- **調べるのはコンテナの中身です**（Debian のイメージに入っている apt のパッケージなど）。この PC やコンテナを動かしているホストに入っているものは見えません。ホストを調べるときは、ホストで `version_checker serve` を動かしてください
+- ポートはこの PC の中（`127.0.0.1` と `::1`）にだけ開きます。ほかの PC に開くときは `compose.yaml` の `127.0.0.1:` を外して `::1` の行を消し、必ずトークンを付けてください
+- ログに出る `http://0.0.0.0:8080 で待ち受けています` は**コンテナの中**のアドレスです。この PC から開くのは `http://localhost:<VERSION_CHECKER_PORT>`（既定は 8080）です
+- 脆弱性を offline で調べるときは、`compose.yaml` のコメントにある `command` に切り替えます。データはボリューム（`/data`）に置くので、作り直しても落とし直しません
+- イメージは Dart だけでビルドします（GUI を外した workspace を作り、`pubspec.lock` の版をそのまま使います）。Dart の版は `Dockerfile` の `DART_VERSION` で、`.fvmrc` の Flutter に入っている Dart と合わせます
+
 ## GUI
 
 ```sh
