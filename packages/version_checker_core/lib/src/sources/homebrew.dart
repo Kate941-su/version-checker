@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import '../model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import '../runner.dart';
 import 'source.dart';
 
@@ -10,10 +11,6 @@ class HomebrewSource extends VersionSource {
 
   @override
   String get id => 'homebrew';
-  @override
-  String get label => 'Homebrew';
-  @override
-  String get description => 'brew で入れた formula と cask';
   @override
   Set<HostOs> get platforms => {HostOs.macos, HostOs.linux};
 
@@ -35,7 +32,7 @@ class HomebrewSource extends VersionSource {
   }
 
   @override
-  String? upgradeCommand(PackageInfo p) => p.note == 'cask'
+  String? upgradeCommand(PackageInfo p) => p.notes.contains(Messages.cask)
       ? 'brew upgrade --cask ${p.name}'
       : 'brew upgrade ${p.name}';
 }
@@ -72,7 +69,7 @@ List<PackageInfo> parseBrewList(
         installed: installed,
         latest: latest ?? installed,
         outdated: latest != null,
-        note: cask ? 'cask' : null,
+        notes: [if (cask) Messages.cask],
       ),
     );
   }

@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import '../model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import 'osv_match.dart';
 import 'providers.dart';
 import 'zip_reader.dart';

@@ -34,7 +34,7 @@ class FakeBackend implements VersionBackend {
         source: info,
         checkedAt: DateTime.utc(2026),
         elapsed: Duration.zero,
-        error: 'こわれています',
+        error: Messages.commandFailed('broken --list', 1, 'こわれています'),
       );
     }
     return SourceReport(
@@ -84,6 +84,8 @@ void main() {
       expect(out, contains('SOURCE'));
       expect(out, matches(RegExp(r'apt\s+curl\s+7\.0\s+8\.0\s+outdated')));
       expect(out, contains('失敗したソース broken'));
+      // エラーはコードで受け取り、日本語に訳して出す。
+      expect(err, contains('broken --list が失敗しました（終了コード 1）'));
       expect(err, contains('こわれています'));
     });
 
@@ -228,7 +230,7 @@ void main() {
           isA<VersionClientException>().having(
             (e) => e.message,
             'message',
-            contains('401'),
+            allOf(contains('401'), contains('トークンが違います')),
           ),
         ),
       );

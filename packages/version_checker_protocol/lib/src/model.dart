@@ -1,7 +1,9 @@
+import 'json.dart';
+import 'message.dart';
 import 'version_compare.dart';
-import 'vulns/vuln_model.dart';
+import 'vuln_model.dart';
 
-export 'vulns/vuln_model.dart';
+export 'vuln_model.dart';
 
 /// 動いている OS。
 enum HostOs { macos, linux, windows }
@@ -31,12 +33,13 @@ class PackageInfo {
     required this.installed,
     this.latest,
     this.id,
-    this.note,
+    this.notes = const [],
     this.outdated,
     this.eol = false,
     this.upgradeCommand,
     this.osv,
     this.vulns = const [],
+    this._status,
   });
 
   /// 表示名。
@@ -51,8 +54,8 @@ class PackageInfo {
   /// 最新版。わからなければ null。
   final String? latest;
 
-  /// 補足（系列のサポート期限など）。
-  final String? note;
+  /// 補足（系列のサポート期限など）。表示するときは [MessageCatalog] で訳してつなぐ。
+  final List<Message> notes;
 
   /// パッケージマネージャーが「更新あり」と判定したか。null なら版を比べて決める。
   final bool? outdated;
@@ -63,7 +66,8 @@ class PackageInfo {
   /// 更新するコマンド。更新があるときだけ入る（[VersionChecker] が付ける）。
   final String? upgradeCommand;
 
-  /// 脆弱性データベースで引くときの種類・名前・版。引けないものは null。JSON には出さない。
+  /// 脆弱性データベースで引くときの種類・名前・版。引けないものは null。
+  /// admin が後で脆弱性を判定し直すときの材料にもなる。
   final OsvPackage? osv;
 
   /// 見つかった脆弱性（重い順）。調べていなければ空。
@@ -85,7 +89,12 @@ class PackageInfo {
   /// 対応が必要か（更新あり・サポート終了・脆弱性あり）。
   bool get needsAttention => status.needsAttention || vulnerable;
 
-  PackageStatus get status {
+  /// JSON から読んだときの状態（client の判定をそのまま使う）。
+  final PackageStatus? _status;
+
+  PackageStatus get status => _status ?? _computeStatus();
+
+  PackageStatus _computeStatus() {
     if (eol) return PackageStatus.endOfLife;
     if (outdated == true) return PackageStatus.outdated;
     if (latest == null) return PackageStatus.unknown;
@@ -104,12 +113,13 @@ class PackageInfo {
     installed: installed,
     latest: latest,
     id: id,
-    note: note,
+    notes: notes,
     outdated: outdated,
     eol: eol,
     upgradeCommand: upgradeCommand ?? this.upgradeCommand,
     osv: osv ?? this.osv,
     vulns: vulns ?? this.vulns,
+    status: _status,
   );
 
   Map<String, Object?> toJson() => {
@@ -118,26 +128,40 @@ class PackageInfo {
     'installed': installed,
     'latest': latest,
     'status': status.name,
-    if (note != null) 'note': note,
+    if (notes.isNotEmpty) 'notes': [for (final n in notes) n.toJson()],
     if (outdated != null) 'outdated': outdated,
     if (eol) 'eol': true,
     if (upgradeCommand != null) 'upgradeCommand': upgradeCommand,
+    if (osv != null) 'osv': osv!.toJson(),
     if (vulns.isNotEmpty) 'vulns': [for (final v in vulns) v.toJson()],
   };
 
-  factory PackageInfo.fromJson(Map<String, Object?> j) => PackageInfo(
-    name: j['name'] as String,
-    id: j['id'] as String?,
-    installed: j['installed'] as String,
-    latest: j['latest'] as String?,
-    note: j['note'] as String?,
-    outdated: j['outdated'] as bool?,
-    eol: j['eol'] as bool? ?? false,
-    upgradeCommand: j['upgradeCommand'] as String?,
-    vulns: [
-      for (final v in j['vulns'] as List? ?? const [])
-        Vulnerability.fromJson(v as Map<String, Object?>),
-    ],
+  factory PackageInfo.fromJson(Map<String, Object?> j) =>
+      readFrom(JsonReader(j));
+
+  /// `status` があればそれを使い、無ければ版から決める。古い形の `note`（文字列）も読む。
+  static PackageInfo readFrom(JsonReader r) => PackageInfo(
+    name: r.string('name'),
+    id: r.optString('id'),
+    installed: r.string('installed'),
+    latest: r.optString('latest'),
+    notes: r.has('notes')
+        ? r.list('notes', Message.readFrom)
+        : [if (r.optString('note') case final n?) Message.raw(n)],
+    outdated: r.optBool('outdated'),
+    eol: r.optBool('eol') ?? false,
+    upgradeCommand: r.optString('upgradeCommand'),
+    osv: switch (r.optObject('osv')) {
+      final o? => OsvPackage.readFrom(o),
+      null => null,
+    },
+    vulns: r.list(
+      'vulns',
+      (v, p) => Vulnerability.readFrom(JsonReader.of(v, p)),
+    ),
+    status: r.has('status')
+        ? r.enumByName('status', PackageStatus.values)
+        : null,
   );
 }
 
@@ -151,7 +175,11 @@ class SourceInfo {
   });
 
   final String id;
+
+  /// 英語の名前（予備）。表示するときは [MessageCatalog.sourceLabel] を使う。
   final String label;
+
+  /// 英語の説明（予備）。表示するときは [MessageCatalog.sourceDescription] を使う。
   final String description;
 
   /// この PC にコマンドが入っているか。
@@ -164,11 +192,14 @@ class SourceInfo {
     'available': available,
   };
 
-  factory SourceInfo.fromJson(Map<String, Object?> j) => SourceInfo(
-    id: j['id'] as String,
-    label: j['label'] as String,
-    description: j['description'] as String? ?? '',
-    available: j['available'] as bool? ?? true,
+  factory SourceInfo.fromJson(Map<String, Object?> j) =>
+      readFrom(JsonReader(j));
+
+  static SourceInfo readFrom(JsonReader r) => SourceInfo(
+    id: r.string('id'),
+    label: r.optString('label') ?? r.string('id'),
+    description: r.optString('description') ?? '',
+    available: r.optBool('available') ?? true,
   );
 }
 
@@ -189,10 +220,10 @@ class SourceReport {
   final List<PackageInfo> packages;
 
   /// 失敗したときの理由。成功なら null。
-  final String? error;
+  final Message? error;
 
   /// 脆弱性を調べられなかったときの理由（版の一覧は出せている）。
-  final String? vulnError;
+  final Message? vulnError;
 
   bool get ok => error == null;
 
@@ -203,22 +234,29 @@ class SourceReport {
     'checkedAt': checkedAt.toUtc().toIso8601String(),
     'elapsedMs': elapsed.inMilliseconds,
     'ok': ok,
-    if (error != null) 'error': error,
-    if (vulnError != null) 'vulnError': vulnError,
+    if (error != null) 'error': error!.toJson(),
+    if (vulnError != null) 'vulnError': vulnError!.toJson(),
     'summary': _summary(packages),
     'packages': [for (final p in packages) p.toJson()],
   };
 
-  factory SourceReport.fromJson(Map<String, Object?> j) => SourceReport(
-    source: SourceInfo.fromJson(j['source'] as Map<String, Object?>),
-    checkedAt: DateTime.parse(j['checkedAt'] as String),
-    elapsed: Duration(milliseconds: j['elapsedMs'] as int? ?? 0),
-    error: j['error'] as String?,
-    vulnError: j['vulnError'] as String?,
-    packages: [
-      for (final p in j['packages'] as List? ?? const [])
-        PackageInfo.fromJson(p as Map<String, Object?>),
-    ],
+  factory SourceReport.fromJson(Map<String, Object?> j) =>
+      readFrom(JsonReader(j));
+
+  static SourceReport readFrom(JsonReader r) => SourceReport(
+    source: SourceInfo.readFrom(r.object('source')),
+    checkedAt: r.dateTime('checkedAt'),
+    elapsed: Duration(milliseconds: r.optInt('elapsedMs') ?? 0),
+    error: r.has('error')
+        ? Message.readFrom(r.raw('error'), r.pathOf('error'))
+        : null,
+    vulnError: r.has('vulnError')
+        ? Message.readFrom(r.raw('vulnError'), r.pathOf('vulnError'))
+        : null,
+    packages: r.list(
+      'packages',
+      (v, p) => PackageInfo.readFrom(JsonReader.of(v, p)),
+    ),
   );
 }
 
@@ -249,15 +287,18 @@ class HostReport {
     'sources': [for (final s in sources) s.toJson()],
   };
 
-  factory HostReport.fromJson(Map<String, Object?> j) => HostReport(
-    hostname: j['hostname'] as String? ?? '',
-    os: HostOs.values.byName(j['os'] as String),
-    osVersion: j['osVersion'] as String? ?? '',
-    checkedAt: DateTime.parse(j['checkedAt'] as String),
-    sources: [
-      for (final s in j['sources'] as List? ?? const [])
-        SourceReport.fromJson(s as Map<String, Object?>),
-    ],
+  factory HostReport.fromJson(Map<String, Object?> j) =>
+      readFrom(JsonReader(j));
+
+  static HostReport readFrom(JsonReader r) => HostReport(
+    hostname: r.optString('hostname') ?? '',
+    os: r.enumByName('os', HostOs.values),
+    osVersion: r.optString('osVersion') ?? '',
+    checkedAt: r.dateTime('checkedAt'),
+    sources: r.list(
+      'sources',
+      (v, p) => SourceReport.readFrom(JsonReader.of(v, p)),
+    ),
   );
 }
 

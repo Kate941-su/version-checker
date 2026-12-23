@@ -27,7 +27,7 @@ class _FakeBackend implements VersionBackend {
         source: info,
         checkedAt: DateTime.now(),
         elapsed: Duration.zero,
-        error: 'fake が失敗しました',
+        error: Messages.commandFailed('fake --list', 1, 'fake が失敗しました'),
       );
     }
     return SourceReport(
@@ -44,7 +44,12 @@ class _FakeBackend implements VersionBackend {
           outdated: true,
           upgradeCommand: 'fake upgrade beta',
         ),
-        PackageInfo(name: 'gamma', installed: '18.0', eol: true, note: 'v18 系'),
+        PackageInfo(
+          name: 'gamma',
+          installed: '18.0',
+          eol: true,
+          notes: [Messages.eolCycle('18')],
+        ),
         PackageInfo(name: 'delta', installed: '3.0'),
         if (vulns)
           const PackageInfo(
@@ -94,7 +99,10 @@ void main() {
         .toList();
     expect(names.indexOf('gamma'), lessThan(names.indexOf('alpha')));
     expect(find.text('要対応 2 / 全 4'), findsNWidgets(2));
+    // エラーと補足はコードで受け取り、日本語に訳して出す。
+    expect(find.textContaining('fake --list が失敗しました'), findsOneWidget);
     expect(find.textContaining('fake が失敗しました'), findsOneWidget);
+    expect(find.text('v18 系'), findsOneWidget);
 
     await tester.tap(find.text('更新あり').first);
     await tester.pumpAndSettle();

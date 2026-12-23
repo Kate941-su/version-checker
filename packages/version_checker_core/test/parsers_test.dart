@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:version_checker_core/src/model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
 import 'package:version_checker_core/src/runner.dart';
 import 'package:version_checker_core/src/sources/cargo.dart';
 import 'package:version_checker_core/src/sources/homebrew.dart';
@@ -8,22 +8,9 @@ import 'package:version_checker_core/src/sources/linux.dart';
 import 'package:version_checker_core/src/sources/linux_apps.dart';
 import 'package:version_checker_core/src/sources/runtimes.dart';
 import 'package:version_checker_core/src/sources/windows.dart';
-import 'package:version_checker_core/src/version_compare.dart';
 
 void main() {
-  group('compareVersions', () {
-    test('数字として比べる', () {
-      expect(compareVersions('1.10.0', '1.9.9'), greaterThan(0));
-      expect(compareVersions('v2.0', '2.0'), 0);
-      expect(compareVersions('1.2.3', '1.2.3_1'), lessThan(0));
-    });
-    test('プレリリースは正式版より古い', () {
-      expect(compareVersions('1.0.0rc1', '1.0.0'), lessThan(0));
-      expect(compareVersions('1.0.0-beta.2', '1.0.0'), lessThan(0));
-    });
-    test('Debian の epoch', () {
-      expect(compareVersions('1:1.0', '2.0'), greaterThan(0));
-    });
+  group('extractVersion', () {
     test('版を取り出す', () {
       expect(extractVersion('git version 2.39.5 (Apple Git-154)'), '2.39.5');
       expect(extractVersion('go version go1.22.0 darwin/arm64'), '1.22.0');
@@ -200,7 +187,11 @@ Obsoleting Packages
       final p = matchEolCycle('Node.js', '20.10.0', cycles, today);
       expect(p.latest, '20.14.0');
       expect(p.status, PackageStatus.outdated);
-      expect(p.note, contains('最新の系列は 22.3.0'));
+      expect(p.notes, [
+        Messages.eolCycle('20'),
+        Messages.supportUntil('2026-04-30'),
+        Messages.newestCycle('22.3.0'),
+      ]);
     });
     test('サポートが終わった系列', () {
       final p = matchEolCycle('Node.js', '18.20.3', cycles, today);
@@ -295,9 +286,10 @@ foo v0.1.0 (https://github.com/x/foo#1234abcd):
         ('GIMP', '2.10.36', PackageStatus.upToDate),
       ]);
       expect(r.map((p) => (p.id, p.latest, p.status)), [
-        ('org.freedesktop.Platform//23.08', '新しいビルド', PackageStatus.outdated),
+        ('org.freedesktop.Platform//23.08', null, PackageStatus.outdated),
         ('org.freedesktop.Platform//24.08', '24.08.1', PackageStatus.upToDate),
       ]);
+      expect(r.first.notes, contains(Messages.newBuildAvailable));
       expect(
         const FlatpakSource().upgradeCommand(r.first),
         'flatpak update org.freedesktop.Platform//23.08',
@@ -306,7 +298,7 @@ foo v0.1.0 (https://github.com/x/foo#1234abcd):
     test('更新を確かめられなかったときは不明', () {
       final a = parseFlatpakList(apps, null, runtime: false);
       expect(a.first.status, PackageStatus.unknown);
-      expect(a.first.note, contains('更新を確かめられませんでした'));
+      expect(a.first.notes, contains(Messages.updateCheckFailed));
     });
   });
 
@@ -321,9 +313,20 @@ Name     Version  Rev   Size   Publisher   Notes
 firefox  123.0-1  3800  281MB  mozilla✓    -
 ''';
     final p = parseSnap(list, refresh);
-    expect(p.map((p) => (p.name, p.latest, p.status, p.note)), [
-      ('core22', '20240111', PackageStatus.upToDate, 'latest/stable'),
-      ('firefox', '123.0-1', PackageStatus.outdated, 'latest/stable'),
+    // 追跡中のチャンネルは訳さない文（raw）として付く。
+    expect(p.map((p) => (p.name, p.latest, p.status, p.notes.single)), [
+      (
+        'core22',
+        '20240111',
+        PackageStatus.upToDate,
+        const Message.raw('latest/stable'),
+      ),
+      (
+        'firefox',
+        '123.0-1',
+        PackageStatus.outdated,
+        const Message.raw('latest/stable'),
+      ),
     ]);
     expect(
       parseSnap(

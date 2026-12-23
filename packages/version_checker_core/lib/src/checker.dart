@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'backend.dart';
-import 'model.dart';
+
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import 'runner.dart';
 import 'sources/all_sources.dart';
 import 'sources/source.dart';
@@ -60,7 +62,7 @@ class VersionChecker implements VersionBackend {
   @override
   Future<SourceReport> check(String id, {bool refresh = true}) async {
     final source = sources.where((s) => s.id == id).firstOrNull;
-    if (source == null) throw ArgumentError.value(id, 'id', 'ソースがありません');
+    if (source == null) throw ArgumentError.value(id, 'id', 'no such source');
     final i = info(source);
     final watch = Stopwatch()..start();
     final at = DateTime.now();
@@ -69,12 +71,12 @@ class VersionChecker implements VersionBackend {
         source: i,
         checkedAt: at,
         elapsed: Duration.zero,
-        error: '${source.label} はこの PC に入っていません',
+        error: Messages.sourceNotInstalled(source.label),
       );
     }
     try {
       var packages = await source.fetch(runner);
-      String? vulnError;
+      Message? vulnError;
       if (vulns != null) {
         (packages, vulnError) = await vulns!.annotate(packages);
       }
@@ -95,7 +97,9 @@ class VersionChecker implements VersionBackend {
         source: i,
         checkedAt: at,
         elapsed: watch.elapsed,
-        error: e.toString(),
+        error: e is CodedException
+            ? e.message
+            : Messages.unexpected(e.toString()),
       );
     }
   }

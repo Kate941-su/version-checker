@@ -229,8 +229,9 @@ Future<int> _check(
     _ => formatTable(report, filter, color: color),
   });
   for (final s in report.sources) {
-    if (!s.ok) err.writeln('${s.source.label}: ${s.error}');
-    if (s.vulnError != null) err.writeln('${s.source.label}: ${s.vulnError}');
+    final label = ui.sourceLabel(s.source.id, fallback: s.source.label);
+    if (!s.ok) err.writeln('$label: ${ui.render(s.error!)}');
+    if (s.vulnError != null) err.writeln('$label: ${ui.render(s.vulnError!)}');
   }
   if (cmd['exit-code'] as bool &&
       report.packages.any((p) => p.needsAttention)) {
@@ -266,7 +267,9 @@ Future<int> _sources(
   out.writeln('${'ID'.padRight(w)}  使える  説明');
   for (final s in list) {
     out.writeln(
-      '${s.id.padRight(w)}  ${s.available ? 'はい  ' : 'いいえ'}  ${s.label} — ${s.description}',
+      '${s.id.padRight(w)}  ${s.available ? 'はい  ' : 'いいえ'}  '
+      '${ui.sourceLabel(s.id, fallback: s.label)} — '
+      '${ui.sourceDescription(s.id, fallback: s.description)}',
     );
   }
   return 0;

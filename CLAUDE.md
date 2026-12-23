@@ -6,19 +6,24 @@ PC（macOS / Linux / Windows）に入っているソフトウェア・ライブ�
 
 ## コマンド
 
-- `fvm flutter pub get`（ルートで。pub workspace なので 3 パッケージまとめて解決し、`pubspec.lock` はルートの 1 つだけ）
+- `fvm flutter pub get`（ルートで。pub workspace なので 4 パッケージまとめて解決し、`pubspec.lock` はルートの 1 つだけ）
 - `fvm flutter analyze`（ルートで全パッケージ）
-- テスト: `fvm flutter test`（GUI）、`cd packages/version_checker_core && fvm dart test`、`cd packages/version_checker_cli && fvm dart test`
+- テスト: `fvm flutter test`（GUI）、`cd packages/<名前> && fvm dart test`（protocol・core・cli）
 - `tool/run.sh` — GUI をこの OS でデバッグ起動（`--server URL [--token T]` でサーバーにつなぐ、`cli <引数>` で CLI、`--list` デバイス一覧）
 - CLI の実行ファイル: `fvm dart compile exe packages/version_checker_cli/bin/version_checker.dart -o version_checker`
 - GUI のビルド: `fvm flutter build macos|linux|windows`（各 OS の上でしかビルドできない）
 
 ## 構成
 
+- `packages/version_checker_protocol/` — 送受信の JSON の型（`HostReport`・`PackageInfo`・`Message`・`ReportEnvelope`・`ApiError` など）と文言表。**Flutter にも core にも依存させない**（後で作る admin はこれにだけ依存する）。ライセンスは Apache-2.0
+  - **API の形そのもの**。項目を変えるときは [doc/schema-v1.md](packages/version_checker_protocol/doc/schema-v1.md)・`test/fixtures/`・テストも直す。足すだけなら `schemaVersion` は上げない
+  - JSON に表示用の文を入れない。文は `Messages.xxx()` で作り（code・params・英語の予備の文）、表示する側が `MessageCatalog.ja` / `.en` で訳す。新しい code は `catalog.dart` の en・ja と `Messages` に足す（`catalog_test.dart` が抜けを見つける）
+  - 読み込みは `JsonReader` で。形が違えば `ProtocolFormatException`（どの項目かの道筋つき）。知らない項目は無視する
 - `packages/version_checker_core/` — 本体。**Flutter に依存させない**（CLI・サーバーを Dart だけで動かすため）
   - `lib/src/backend.dart` — `VersionBackend`（GUI・CLI が頼る唯一の窓口）。実装は `checker.dart`（この PC）と `remote.dart`（サーバーの API）
-  - `lib/src/model.dart` — 結果の型と JSON。**サーバーの API の形そのもの**なので、項目を変えるときは `fromJson` と両方のテストも直す
   - `lib/src/sources/` — 調べる先 1 つ = `VersionSource` 1 つ。`all_sources.dart` の一覧に足すと GUI・CLI・サーバーすべてに出る
+    - 名前と説明は protocol の文言表の `source.<id>.label` / `.description`（en・ja）に書く（`checker_test.dart` が抜けを見つける）
+    - 補足は `notes`（`Message` の一覧）。訳さない自由な文（リモート名など）は `Message.raw`。コマンドの失敗は `CommandException`（`CodedException`）
     - コマンドの出力を読む部分は `parseXxx()` という純粋な関数にし、`test/parsers_test.dart` に実際の出力の例でテストを書く
     - 最新版は「パッケージマネージャーの outdated / upgradable の結果」を使う。自分で探すのは開発ツール本体（endoflife.date）と cargo（crates.io の索引）だけ
     - ネットワークを使うソースは `FetchText` を受け取り、テストで差し替える

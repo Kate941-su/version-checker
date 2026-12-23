@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:version_checker_core/version_checker_core.dart';
 
+import 'format.dart' show ui;
+
 /// [VersionBackend] の結果を HTTP で配る。
 ///
 /// | メソッド | パス | 中身 |
@@ -79,7 +81,8 @@ class ReportServer {
         final r = await backend.check(id);
         _cache[id] = r;
         _log(
-          '${r.source.label}: ${r.ok ? '${r.packages.length} 件' : '失敗 ${r.error}'}'
+          '${ui.sourceLabel(r.source.id)}: '
+          '${r.ok ? '${r.packages.length} 件' : '失敗 ${ui.render(r.error!)}'}'
           '（${r.elapsed.inMilliseconds} ms）',
         );
         return r;
@@ -125,7 +128,7 @@ class ReportServer {
       if (token != null && token!.isNotEmpty) {
         final auth = req.headers.value(HttpHeaders.authorizationHeader);
         if (auth != 'Bearer $token') {
-          return await _json(res, {'error': 'トークンが違います'}, status: 401);
+          return await _error(res, Messages.invalidToken, 401);
         }
       }
       switch ((method, path)) {
@@ -148,19 +151,22 @@ class ReportServer {
         case ('GET', ['api', 'v1', 'sources', final id]):
         case ('POST', ['api', 'v1', 'sources', final id, 'refresh']):
           if (!(await _listSources()).any((s) => s.id == id)) {
-            return await _json(res, {'error': 'ソース $id はありません'}, status: 404);
+            return await _error(res, Messages.sourceNotFound(id), 404);
           }
           final r = await _check(id, refresh: method == 'POST');
           return await _json(res, r.toJson());
         default:
-          return await _json(res, {'error': '見つかりません'}, status: 404);
+          return await _error(res, Messages.notFound, 404);
       }
     } catch (e) {
       try {
-        await _json(res, {'error': e.toString()}, status: 500);
+        await _error(res, Messages.internalError(e.toString()), 500);
       } catch (_) {}
     }
   }
+
+  static Future<void> _error(HttpResponse res, Message m, int status) =>
+      _json(res, ApiError(m).toJson(), status: status);
 
   static Future<void> _json(
     HttpResponse res,

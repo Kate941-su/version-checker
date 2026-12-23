@@ -4,9 +4,10 @@ PC に入っているソフトウェアとライブラリの版を調べ、最�
 同じ本体を **GUI・CLI・サーバー** の 3 つの形で使えます。
 
 ```
-packages/version_checker_core   版を調べる本体（純粋な Dart。結果は JSON にできる）
-packages/version_checker_cli    CLI と HTTP サーバー（1 つの実行ファイル）
-lib/                            GUI（Flutter デスクトップ）。この PC かサーバーの結果を表示
+packages/version_checker_protocol  送受信の JSON の型と文言表（英語・日本語）
+packages/version_checker_core      版を調べる本体（純粋な Dart。結果は JSON にできる）
+packages/version_checker_cli       CLI と HTTP サーバー（1 つの実行ファイル）
+lib/                               GUI（Flutter デスクトップ）。この PC かサーバーの結果を表示
 ```
 
 GUI と CLI は `VersionBackend` という窓口だけを使います。実装は 2 つあり、この PC を調べる `VersionChecker` と、サーバーに聞く `VersionCheckerClient` です。そのため GUI でも CLI でも、ほかのホスト（サーバー）の結果を同じように見られます。

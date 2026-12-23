@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
-import '../version_compare.dart';
-import 'vuln_model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
 
 // ------------------------------------------------------------ 版の比べ方
 

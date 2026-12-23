@@ -65,7 +65,7 @@ class _Sidebar extends StatelessWidget {
                 const Divider(),
                 for (final s in state.sources)
                   _SourceTile(
-                    title: s.source.label,
+                    title: s.source.displayLabel,
                     subtitle: switch (s.state) {
                       LoadState.waiting => '待機中',
                       LoadState.loading => '調べています…',
@@ -88,7 +88,7 @@ class _Sidebar extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Text(
                 '${state.isRemote ? 'このホスト' : 'この PC '}に無いもの: '
-                '${state.unavailable.map((s) => s.label).join('、')}',
+                '${state.unavailable.map((s) => s.displayLabel).join('、')}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -238,12 +238,12 @@ class _Main extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      selected?.source.label ?? 'すべて',
+                      selected?.source.displayLabel ?? 'すべて',
                       style: theme.textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      selected?.source.description ??
+                      selected?.source.displayDescription ??
                           _lastCheckedText(state.oldestCheck),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -329,13 +329,13 @@ class _Main extends StatelessWidget {
           for (final s in state.sources.where(
             (s) => s.state == LoadState.failed,
           ))
-            _ErrorBox(message: '${s.source.label}: ${s.error}'),
+            _ErrorBox(message: '${s.source.displayLabel}: ${s.error}'),
         for (final s in state.sources.where(
           (s) =>
               s.vulnError != null &&
               (selected == null || s.source.id == selected.source.id),
         ))
-          _ErrorBox(message: '${s.source.label}: ${s.vulnError}'),
+          _ErrorBox(message: '${s.source.displayLabel}: ${s.vulnError}'),
         const SizedBox(height: 8),
         _HeaderRow(showSource: showSource),
         const Divider(height: 1),
@@ -377,7 +377,7 @@ class _Main extends StatelessWidget {
       final p = r.package;
       b.writeln(
         [
-          r.source.label,
+          r.source.displayLabel,
           p.name,
           p.installed,
           p.latest ?? '',
@@ -457,7 +457,7 @@ class _PackageRowView extends StatelessWidget {
         : null;
     final sub = [
       if (p.id != null && p.id != p.name) p.id!,
-      if (p.note != null) p.note!,
+      if (p.notes.isNotEmpty) ui.renderAll(p.notes),
     ].join(' · ');
 
     return Padding(
@@ -478,7 +478,7 @@ class _PackageRowView extends StatelessWidget {
           if (showSource)
             Expanded(
               flex: _sourceFlex,
-              child: Text(row.source.label, style: small),
+              child: Text(row.source.displayLabel, style: small),
             ),
           Expanded(
             flex: _versionFlex,

@@ -1,3 +1,5 @@
+import 'json.dart';
+
 /// 脆弱性の重大度。並びは重い順。JSON では [name]。
 enum Severity {
   critical,
@@ -57,12 +59,21 @@ class Vulnerability {
     'url': url,
   };
 
-  factory Vulnerability.fromJson(Map<String, Object?> j) => Vulnerability(
-    id: j['id'] as String,
-    summary: j['summary'] as String?,
-    severity: Severity.values.asNameMap()[j['severity']] ?? Severity.unknown,
-    fixed: j['fixed'] as String?,
-    aliases: [for (final a in j['aliases'] as List? ?? const []) a as String],
+  factory Vulnerability.fromJson(Map<String, Object?> j) =>
+      readFrom(JsonReader(j));
+
+  /// 知らない重大度は [Severity.unknown] として読む（新しい client の値でも止めない）。
+  static Vulnerability readFrom(JsonReader r) => Vulnerability(
+    id: r.string('id'),
+    summary: r.optString('summary'),
+    severity:
+        Severity.values.asNameMap()[r.optString('severity')] ??
+        Severity.unknown,
+    fixed: r.optString('fixed'),
+    aliases: r.list('aliases', (v, p) {
+      if (v is String) return v;
+      throw ProtocolFormatException(p, 'expected a string');
+    }),
   );
 }
 
@@ -92,6 +103,15 @@ class OsvPackage {
 
   @override
   int get hashCode => Object.hash(ecosystem, name, version);
+
+  Map<String, Object?> toJson() => {
+    'ecosystem': ecosystem,
+    'name': name,
+    'version': version,
+  };
+
+  static OsvPackage readFrom(JsonReader r) =>
+      OsvPackage(r.string('ecosystem'), r.string('name'), r.string('version'));
 
   @override
   String toString() => '$ecosystem/$name@$version';

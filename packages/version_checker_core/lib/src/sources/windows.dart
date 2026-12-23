@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import '../model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import '../runner.dart';
 import 'source.dart';
 
@@ -10,10 +11,6 @@ class WingetSource extends VersionSource {
 
   @override
   String get id => 'winget';
-  @override
-  String get label => 'winget';
-  @override
-  String get description => '「アプリと機能」に出るアプリ（winget が知っているもの）';
   @override
   Set<HostOs> get platforms => {HostOs.windows};
 
@@ -126,10 +123,6 @@ class ScoopSource extends VersionSource {
   @override
   String get id => 'scoop';
   @override
-  String get label => 'Scoop';
-  @override
-  String get description => 'scoop で入れたアプリ';
-  @override
   Set<HostOs> get platforms => {HostOs.windows};
 
   @override
@@ -184,10 +177,6 @@ class ChocolateySource extends VersionSource {
 
   @override
   String get id => 'choco';
-  @override
-  String get label => 'Chocolatey';
-  @override
-  String get description => 'choco で入れたパッケージ';
   @override
   Set<HostOs> get platforms => {HostOs.windows};
 

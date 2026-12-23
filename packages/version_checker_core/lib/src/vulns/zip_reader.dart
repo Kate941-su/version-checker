@@ -50,7 +50,7 @@ class ZipReader {
     await _file.setPosition(localHeaderOffset);
     final header = ByteData.sublistView(await _readExactly(30));
     if (header.getUint32(0, Endian.little) != 0x04034b50) {
-      throw const FormatException('zip のローカルヘッダーが壊れています');
+      throw const FormatException('corrupt zip local header');
     }
     final nameLen = header.getUint16(26, Endian.little);
     final extraLen = header.getUint16(28, Endian.little);
@@ -59,13 +59,13 @@ class ZipReader {
     return switch (method) {
       0 => data,
       8 => ZLibDecoder(raw: true).convert(data),
-      _ => throw FormatException('対応していない圧縮方式です: $method'),
+      _ => throw FormatException('unsupported zip compression method: $method'),
     };
   }
 
   Future<Uint8List> _readExactly(int n) async {
     final b = await _file.read(n);
-    if (b.length != n) throw const FormatException('zip が途中で終わっています');
+    if (b.length != n) throw const FormatException('zip ends unexpectedly');
     return b;
   }
 
@@ -84,7 +84,7 @@ class ZipReader {
         break;
       }
     }
-    if (eocd < 0) throw const FormatException('zip ではありません');
+    if (eocd < 0) throw const FormatException('not a zip file');
     var count = tail.getUint16(eocd + 10, Endian.little);
     var cdSize = tail.getUint32(eocd + 12, Endian.little);
     var cdOffset = tail.getUint32(eocd + 16, Endian.little);
@@ -93,13 +93,13 @@ class ZipReader {
       // Zip64: EOCD の 20 バイト前に locator がある。
       final loc = eocd - 20;
       if (loc < 0 || tail.getUint32(loc, Endian.little) != 0x07064b50) {
-        throw const FormatException('Zip64 の情報が見つかりません');
+        throw const FormatException('Zip64 locator not found');
       }
       final recOffset = tail.getUint64(loc + 8, Endian.little);
       await f.setPosition(recOffset);
       final rec = ByteData.sublistView(await f.read(56));
       if (rec.getUint32(0, Endian.little) != 0x06064b50) {
-        throw const FormatException('Zip64 の終わりのレコードが壊れています');
+        throw const FormatException('corrupt Zip64 end record');
       }
       count = rec.getUint64(32, Endian.little);
       cdSize = rec.getUint64(40, Endian.little);
@@ -112,7 +112,7 @@ class ZipReader {
     var p = 0;
     for (var n = 0; n < count; n++) {
       if (cd.getUint32(p, Endian.little) != 0x02014b50) {
-        throw const FormatException('zip の中央ディレクトリが壊れています');
+        throw const FormatException('corrupt zip central directory');
       }
       final method = cd.getUint16(p + 10, Endian.little);
       var comp = cd.getUint32(p + 20, Endian.little);

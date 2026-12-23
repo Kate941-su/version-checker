@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import '../model.dart';
+import 'package:version_checker_protocol/version_checker_protocol.dart';
+
 import '../runner.dart';
 import 'source.dart';
 
@@ -10,10 +11,6 @@ class FlatpakSource extends VersionSource {
 
   @override
   String get id => 'flatpak';
-  @override
-  String get label => 'Flatpak';
-  @override
-  String get description => 'Flatpak のアプリとランタイム（最新版は各リモート）';
   @override
   Set<HostOs> get platforms => {HostOs.linux};
 
@@ -85,17 +82,19 @@ List<PackageInfo> parseFlatpakList(
         // ランタイムは同じ ID でブランチ違いが並ぶので、ブランチまで ID に入れる。
         id: runtime ? key : app,
         installed: installed,
+        // 版の番号が無い更新（同じ版の新しいビルド）は、最新版を空にして補足で示す。
         latest: updates == null
             ? null
             : hasUpdate
-            ? (newVersion!.isNotEmpty ? newVersion : '新しいビルド')
+            ? (newVersion!.isNotEmpty ? newVersion : null)
             : installed,
         outdated: updates == null ? null : hasUpdate,
-        note: [
-          if (runtime) 'runtime',
-          if (origin.isNotEmpty) origin,
-          if (updates == null) '更新を確かめられませんでした',
-        ].join(' · ').ifEmptyNull,
+        notes: [
+          if (runtime) Messages.flatpakRuntime,
+          if (origin.isNotEmpty) Message.raw(origin),
+          if (hasUpdate && newVersion!.isEmpty) Messages.newBuildAvailable,
+          if (updates == null) Messages.updateCheckFailed,
+        ],
       ),
     );
   }
@@ -108,10 +107,6 @@ class SnapSource extends VersionSource {
 
   @override
   String get id => 'snap';
-  @override
-  String get label => 'Snap';
-  @override
-  String get description => 'snap で入れたパッケージ（最新版はストアの追跡中のチャンネル）';
   @override
   Set<HostOs> get platforms => {HostOs.linux};
 
@@ -158,11 +153,9 @@ List<PackageInfo> parseSnap(String list, String refresh) {
         installed: version,
         latest: updates[name] ?? version,
         outdated: updates.containsKey(name),
-        note: tracking.isNotEmpty && tracking != '-' ? tracking : null,
+        notes: [
+          if (tracking.isNotEmpty && tracking != '-') Message.raw(tracking),
+        ],
       ),
   ];
-}
-
-extension on String {
-  String? get ifEmptyNull => isEmpty ? null : this;
 }
