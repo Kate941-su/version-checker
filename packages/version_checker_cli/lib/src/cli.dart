@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:version_checker_core/version_checker_core.dart';
 
+import 'agent.dart';
 import 'format.dart';
 import 'server.dart';
 
@@ -17,6 +18,9 @@ PC に入っているソフトウェアとライブラリの版を調べ、最�
   check     調べて結果を出す（既定）
   sources   この OS で調べられるソースの一覧
   serve     HTTP サーバーとして動かす（JSON API と Prometheus の /metrics）
+  enroll    admin にこの端末を登録する（登録トークンを使う）
+  report    調べて admin に送る（--dry-run で送る中身を見る）
+  agent     定期的に report を動かす設定を入れる（agent install / agent uninstall）
 
 `version_checker <コマンド> --help` で各コマンドのオプションを表示します。''';
 
@@ -28,6 +32,7 @@ Future<int> runCli(
   StringSink? out,
   StringSink? err,
   Future<VersionBackend> Function(VulnScanner? vulns)? localBackend,
+  AgentEnvironment? agentEnvironment,
 }) async {
   out ??= stdout;
   err ??= stderr;
@@ -37,7 +42,10 @@ Future<int> runCli(
     ..addFlag('help', abbr: 'h', negatable: false, help: '使い方を表示')
     ..addCommand('check', _checkParser())
     ..addCommand('sources', _sourcesParser())
-    ..addCommand('serve', _serveParser());
+    ..addCommand('serve', _serveParser())
+    ..addCommand('enroll', _enrollParser())
+    ..addCommand('report', _reportParser())
+    ..addCommand('agent', _agentParser());
 
   ArgResults top;
   try {
@@ -63,6 +71,25 @@ Future<int> runCli(
     out.writeln('使い方: version_checker ${cmd.name} [オプション]\n');
     out.writeln(parser.commands[cmd.name]!.usage);
     return 0;
+  }
+  final agentEnv = agentEnvironment ?? AgentEnvironment();
+  if (cmd.name == 'enroll' || cmd.name == 'report' || cmd.name == 'agent') {
+    try {
+      return switch (cmd.name) {
+        'enroll' => await _enroll(local, agentEnv, cmd, out, err),
+        'report' => await _report(local, agentEnv, cmd, out, err),
+        _ => await _agent(agentEnv, cmd, parser.commands['agent']!, out),
+      };
+    } on _UsageError catch (e) {
+      err.writeln(e.message);
+      return 2;
+    } on AgentUsageError catch (e) {
+      err.writeln(e.message);
+      return 2;
+    } on AgentException catch (e) {
+      err.writeln(e.message);
+      return 3;
+    }
   }
 
   try {
@@ -360,4 +387,256 @@ Duration? parseInterval(String s) {
     'h' => Duration(hours: n),
     _ => Duration(days: n),
   };
+}
+
+// ---------------------------------------------------------------- enroll / report / agent
+
+void _addAdminOptions(ArgParser p) => p
+  ..addOption(
+    'ca-cert',
+    help: 'admin の証明書を確かめる認証局の証明書（PEM。社内の認証局を使うとき）',
+    valueHelp: 'FILE',
+  )
+  ..addFlag(
+    'allow-http',
+    negatable: false,
+    help: 'HTTP の URL にも送る（試すときだけ。localhost は付けなくてよい）',
+  );
+
+ArgParser _enrollParser() {
+  final p = ArgParser()
+    ..addFlag('help', abbr: 'h', negatable: false, help: '使い方を表示')
+    ..addOption(
+      'to',
+      help: 'admin の URL。例: https://admin.example.com',
+      valueHelp: 'URL',
+    )
+    ..addOption(
+      'enroll-token',
+      help: 'admin の設定画面で発行した登録トークン。省くと環境変数 VERSION_CHECKER_ENROLL_TOKEN',
+      valueHelp: 'TOKEN',
+    );
+  _addAdminOptions(p);
+  return p;
+}
+
+Future<int> _enroll(
+  Future<VersionBackend> Function(VulnScanner?) local,
+  AgentEnvironment env,
+  ArgResults cmd,
+  StringSink out,
+  StringSink err,
+) async {
+  final to = cmd['to'] as String?;
+  if (to == null) throw _UsageError('--to で admin の URL を指定してください');
+  final token =
+      cmd['enroll-token'] as String? ?? env.env['VERSION_CHECKER_ENROLL_TOKEN'];
+  if (token == null || token.isEmpty) {
+    throw _UsageError('--enroll-token で登録トークンを指定してください');
+  }
+  final allowHttp = cmd['allow-http'] as bool;
+  final server = checkServerUrl(to, allowHttp: allowHttp);
+  final config = await enroll(
+    env: env,
+    backend: await local(null),
+    server: server,
+    enrollToken: token,
+    caCert: cmd['ca-cert'] as String?,
+    allowHttp: allowHttp,
+  );
+  out.writeln('$server に登録しました（端末 ID ${config.deviceId}）');
+  out.writeln('設定: ${env.configPath}');
+  out.writeln(
+    '次に version_checker report で送るか、version_checker agent install で定期的に送るようにしてください。',
+  );
+  return 0;
+}
+
+ArgParser _reportParser() {
+  final p = ArgParser()
+    ..addFlag('help', abbr: 'h', negatable: false, help: '使い方を表示')
+    ..addFlag('dry-run', negatable: false, help: '送らずに、送る JSON をそのまま表示する')
+    ..addOption(
+      'to',
+      help: 'admin の URL（省くと enroll で保存した URL）',
+      valueHelp: 'URL',
+    )
+    ..addOption(
+      'token',
+      help: '端末トークン（省くと enroll で保存したもの。環境変数 VERSION_CHECKER_DEVICE_TOKEN でも可）',
+      valueHelp: 'TOKEN',
+    )
+    ..addOption(
+      'jitter',
+      defaultsTo: '0',
+      help: '送る前にランダムに待つ最大の時間（30m など。定期実行で一斉に送らないため）',
+    )
+    ..addMultiOption(
+      'source',
+      abbr: 's',
+      help: '調べるソースの ID（省くとすべて）',
+      valueHelp: 'ID',
+    );
+  _addVulnOptions(p, help: '脆弱性も調べて送る');
+  _addAdminOptions(p);
+  return p;
+}
+
+Future<int> _report(
+  Future<VersionBackend> Function(VulnScanner?) local,
+  AgentEnvironment env,
+  ArgResults cmd,
+  StringSink out,
+  StringSink err,
+) async {
+  final saved = AgentConfig.load(env);
+  final to = cmd['to'] as String?;
+  final token =
+      cmd['token'] as String? ?? env.env['VERSION_CHECKER_DEVICE_TOKEN'];
+  final dryRun = cmd['dry-run'] as bool;
+  final allowHttp = cmd['allow-http'] as bool || (saved?.allowHttp ?? false);
+  AgentConfig config;
+  if (to != null) {
+    config = AgentConfig(
+      server: checkServerUrl(to, allowHttp: allowHttp),
+      deviceId: saved?.deviceId ?? '00000000-0000-4000-8000-000000000000',
+      deviceToken: token ?? saved?.deviceToken,
+      caCert: cmd['ca-cert'] as String? ?? saved?.caCert,
+      allowHttp: allowHttp,
+    );
+  } else if (saved != null) {
+    // 保存した URL も毎回確かめる（設定ファイルを書き換えられたときのため）。
+    checkServerUrl(saved.server.toString(), allowHttp: allowHttp);
+    config = AgentConfig(
+      server: saved.server,
+      deviceId: saved.deviceId,
+      deviceToken: token ?? saved.deviceToken,
+      caCert: cmd['ca-cert'] as String? ?? saved.caCert,
+      allowHttp: allowHttp,
+    );
+  } else if (dryRun) {
+    config = AgentConfig(
+      server: Uri.parse('https://admin.invalid/'),
+      deviceId: '00000000-0000-4000-8000-000000000000',
+    );
+  } else {
+    throw _UsageError(
+      'まだ登録していません。version_checker enroll --to <URL> --enroll-token <TOKEN> を先に実行してください',
+    );
+  }
+  final scanner = _scannerFrom(cmd, err, remote: false);
+  final only = cmd['source'] as List<String>;
+  final jitter = parseInterval(cmd['jitter'] as String) ?? Duration.zero;
+  await report(
+    env: env,
+    config: config,
+    out: out,
+    dryRun: dryRun,
+    jitter: jitter,
+    collect: () async {
+      final backend = await local(scanner);
+      final r = await checkAll(backend, only: only.isEmpty ? null : only);
+      for (final s in r.sources) {
+        if (!s.ok) {
+          err.writeln(
+            '${ui.sourceLabel(s.source.id, fallback: s.source.label)}: ${ui.render(s.error!)}',
+          );
+        }
+      }
+      return r;
+    },
+  );
+  return 0;
+}
+
+ArgParser _agentParser() {
+  final install = ArgParser()
+    ..addFlag('help', abbr: 'h', negatable: false, help: '使い方を表示')
+    ..addOption('interval', defaultsTo: '6h', help: '送る間隔（30m、6h、1d など）')
+    ..addOption('jitter', defaultsTo: '30m', help: '送る前にランダムに待つ最大の時間')
+    ..addFlag('print', negatable: false, help: '入れずに、書くファイルと動かすコマンドを表示する')
+    ..addOption(
+      'vulns',
+      allowed: VulnMode.values.map((m) => m.name),
+      defaultsTo: 'off',
+      help: '脆弱性も調べて送るか',
+    );
+  final uninstall = ArgParser()
+    ..addFlag('help', abbr: 'h', negatable: false, help: '使い方を表示')
+    ..addFlag('print', negatable: false, help: '外さずに、消すファイルと動かすコマンドを表示する');
+  return ArgParser()
+    ..addFlag('help', abbr: 'h', negatable: false, help: '使い方を表示')
+    ..addCommand('install', install)
+    ..addCommand('uninstall', uninstall);
+}
+
+Future<int> _agent(
+  AgentEnvironment env,
+  ArgResults cmd,
+  ArgParser parser,
+  StringSink out,
+) async {
+  final sub = cmd.command;
+  if (sub == null || sub['help'] as bool) {
+    out.writeln('使い方: version_checker agent <install|uninstall> [オプション]\n');
+    out.writeln(
+      'install: OS の仕組み（macOS は launchd、Linux は systemd の user timer、Windows はタスク スケジューラ）で、'
+      '定期的に version_checker report を動かす。管理者の権限は要らない。',
+    );
+    for (final e in parser.commands.entries) {
+      out.writeln('\n${e.key}:\n${e.value.usage}');
+    }
+    return 0;
+  }
+  final uid = env.uid ?? await _uid(env);
+  final printOnly = sub['print'] as bool;
+  if (sub.name == 'uninstall') {
+    final plan = agentUninstallPlan(env: env, uid: uid);
+    if (printOnly) {
+      printPlan(plan, out);
+    } else {
+      await applyPlan(env, plan, out, remove: true);
+      out.writeln('定期的に送るのをやめました（登録はそのままです）');
+    }
+    return 0;
+  }
+  if (AgentConfig.load(env)?.deviceToken == null) {
+    throw _UsageError('まだ登録していません。先に version_checker enroll を実行してください');
+  }
+  final exe = env.executable ?? Platform.resolvedExecutable;
+  final base = exe.split(Platform.pathSeparator).last.toLowerCase();
+  if (base == 'dart' || base == 'dart.exe') {
+    throw _UsageError(
+      'dart run では入れられません。先に dart compile exe で実行ファイルを作り、その実行ファイルで agent install を実行してください',
+    );
+  }
+  final interval = parseInterval(sub['interval'] as String);
+  if (interval == null || interval < const Duration(minutes: 15)) {
+    throw _UsageError('--interval は 15m 以上にしてください');
+  }
+  final jitter = parseInterval(sub['jitter'] as String) ?? Duration.zero;
+  final vulns = sub['vulns'] as String;
+  final plan = agentInstallPlan(
+    env: env,
+    executable: exe,
+    interval: interval,
+    jitter: jitter,
+    uid: uid,
+    extraArgs: [
+      if (vulns != 'off') ...['--vulns', vulns],
+    ],
+  );
+  if (printOnly) {
+    printPlan(plan, out);
+  } else {
+    await applyPlan(env, plan, out);
+    out.writeln('${sub['interval']} ごとに admin に送るようにしました');
+  }
+  return 0;
+}
+
+Future<int> _uid(AgentEnvironment env) async {
+  if (env.os != 'macos') return 0;
+  final r = await env.run('id', ['-u']);
+  return int.tryParse('${r.stdout}'.trim()) ?? 0;
 }

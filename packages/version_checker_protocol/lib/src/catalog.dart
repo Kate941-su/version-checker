@@ -106,6 +106,21 @@ abstract final class Messages {
   static Message internalError(String detail) =>
       _m('internalError', {'detail': detail});
 
+  // admin の API のエラー
+  static final invalidEnrollToken = _m('invalidEnrollToken');
+  static Message badRequest(String detail) =>
+      _m('badRequest', {'detail': detail});
+  static final deviceMismatch = _m('deviceMismatch');
+  static Message rateLimited(int seconds) =>
+      _m('rateLimited', {'seconds': '$seconds'});
+  static Message serverBusy(int seconds) =>
+      _m('serverBusy', {'seconds': '$seconds'});
+  static final payloadTooLarge = _m('payloadTooLarge');
+  static final loginFailed = _m('loginFailed');
+  static final loginRequired = _m('loginRequired');
+  static final forbidden = _m('forbidden');
+  static final emailTaken = _m('emailTaken');
+  static final lastOwner = _m('lastOwner');
 }
 
 const _en = <String, String>{
@@ -131,6 +146,17 @@ const _en = <String, String>{
   'sourceNotFound': 'No such source: {id}',
   'notFound': 'Not found',
   'internalError': '{detail}',
+  'invalidEnrollToken': 'Invalid, revoked or expired enrollment token',
+  'badRequest': 'Bad request: {detail}',
+  'deviceMismatch': 'deviceId does not match the device token',
+  'rateLimited': 'Too many requests; retry after {seconds} seconds',
+  'serverBusy': 'The server is busy; retry after {seconds} seconds',
+  'payloadTooLarge': 'The request is too large',
+  'loginFailed': 'Wrong email address or password',
+  'loginRequired': 'Please sign in',
+  'forbidden': 'You do not have permission to do this',
+  'emailTaken': 'This email address is already in use',
+  'lastOwner': 'The last owner cannot be removed or demoted',
   'source.runtimes.label': 'Developer tools',
   'source.runtimes.description': 'Git, Node.js, Python and other tools; latest versions and support dates from endoflife.date',
   'source.homebrew.label': 'Homebrew',
@@ -190,6 +216,17 @@ const _ja = <String, String>{
   'sourceNotFound': 'ソース {id} はありません',
   'notFound': '見つかりません',
   'internalError': '{detail}',
+  'invalidEnrollToken': '登録トークンが違うか、取り消されたか、期限が切れています',
+  'badRequest': 'リクエストの形が違います: {detail}',
+  'deviceMismatch': 'deviceId が端末トークンと合いません',
+  'rateLimited': '送信が多すぎます。{seconds} 秒後に送り直してください',
+  'serverBusy': 'サーバーが混んでいます。{seconds} 秒後に送り直してください',
+  'payloadTooLarge': 'リクエストが大きすぎます',
+  'loginFailed': 'メールアドレスかパスワードが違います',
+  'loginRequired': 'ログインしてください',
+  'forbidden': 'この操作をする権限がありません',
+  'emailTaken': 'このメールアドレスはもう使われています',
+  'lastOwner': '最後の owner は消したり役割を変えたりできません',
   'source.runtimes.label': '開発ツール本体',
   'source.runtimes.description':
       'Git・Node.js・Python などの本体。最新版とサポート期限は endoflife.date から',

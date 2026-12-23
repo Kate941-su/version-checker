@@ -1,0 +1,70 @@
+# 自分で立てる版の admin（PostgreSQL ＋ サーバー＋管理画面）。
+#
+#   cp deploy/admin/.env.example deploy/admin/.env   # パスワードなどを書く
+#   docker compose -f deploy/admin/compose.yaml up --build -d
+#   → http://localhost:8088 を開き、.env の ADMIN_OWNER_EMAIL / ADMIN_OWNER_PASSWORD でログイン
+#
+# ほかの PC から使うときは HTTPS にする（client は HTTP の URL に送らない）:
+#   .env に ADMIN_DOMAIN=admin.example.com と ADMIN_TRUST_PROXY=true を書き、
+#   docker compose -f deploy/admin/compose.yaml --profile https up --build -d
+name: version-checker-admin
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      # スーパーユーザー（初回に下の役割と DB を作るのに使う。admin のサーバーは使わない）
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?deploy/admin/.env に POSTGRES_PASSWORD を書いてください}
+      # admin のサーバーが使う、スーパーユーザーではない役割（行単位セキュリティを効かせるため）
+      ADMIN_DB_USER: ${ADMIN_DB_USER:-version_checker}
+      ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:?deploy/admin/.env に ADMIN_DB_PASSWORD を書いてください}
+      ADMIN_DB_NAME: ${ADMIN_DB_NAME:-version_checker}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ../../packages/version_checker_admin_server/docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-admin-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${ADMIN_DB_NAME:-version_checker}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  admin:
+    build:
+      context: ../..
+      dockerfile: deploy/admin/Dockerfile
+    image: version-checker-admin:dev
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ADMIN_DATABASE_URL: postgres://${ADMIN_DB_USER:-version_checker}:${ADMIN_DB_PASSWORD}@db:5432/${ADMIN_DB_NAME:-version_checker}?sslmode=disable
+      ADMIN_OWNER_EMAIL: ${ADMIN_OWNER_EMAIL:?deploy/admin/.env に ADMIN_OWNER_EMAIL を書いてください}
+      ADMIN_OWNER_PASSWORD: ${ADMIN_OWNER_PASSWORD:?deploy/admin/.env に ADMIN_OWNER_PASSWORD を書いてください}
+      ADMIN_TENANT_NAME: ${ADMIN_TENANT_NAME:-}
+      # MDM などで配るときに、起動時から使える登録トークン（空なら作らない。管理画面でも発行できる）
+      ADMIN_ENROLL_TOKEN: ${ADMIN_ENROLL_TOKEN:-}
+      ADMIN_TRUST_PROXY: ${ADMIN_TRUST_PROXY:-false}
+    ports:
+      # この PC の中にだけ開く。ほかの PC からは https プロファイルの Caddy を通す
+      - "127.0.0.1:${ADMIN_PORT:-8088}:8080"
+      - "[::1]:${ADMIN_PORT:-8088}:8080"
+    restart: unless-stopped
+
+  caddy:
+    profiles: [https]
+    image: caddy:2-alpine
+    depends_on: [admin]
+    environment:
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  caddy-data:

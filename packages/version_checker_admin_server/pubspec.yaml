@@ -1,0 +1,21 @@
+name: version_checker_admin_server
+description: 多数の端末から送られた版のレポートを集めて見せる admin のサーバー（受付 API・管理画面の API）。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  crypto: ^3.0.6
+  postgres: ^3.5.0
+  shelf: ^1.4.2
+  shelf_router: ^1.1.4
+  shelf_static: ^1.1.3
+  version_checker_protocol:
+    path: ../version_checker_protocol
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.30.0
