@@ -1,0 +1,6 @@
+# イメージに要るのは Dart のパッケージとロックだけ（GUI・build/ などは送らない）
+*
+!pubspec.lock
+!packages/
+packages/**/.dart_tool/
+packages/**/build/

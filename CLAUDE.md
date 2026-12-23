@@ -10,6 +10,7 @@ PC（macOS / Linux / Windows）に入っているソフトウェア・ライブ�
 - `fvm flutter analyze`（ルートで全パッケージ）
 - テスト: `fvm flutter test`（GUI）、`cd packages/<名前> && fvm dart test`（protocol・core・cli）
 - `tool/run.sh` — GUI をこの OS でデバッグ起動（`--server URL [--token T]` でサーバーにつなぐ、`cli <引数>` で CLI、`--list` デバイス一覧）
+- `docker compose up --build` — サーバー（`serve`）をコンテナで立てる（127.0.0.1:8080。`VERSION_CHECKER_PORT`・`VERSION_CHECKER_TOKEN`）。調べるのはコンテナの中身。`Dockerfile` の `DART_VERSION` は Flutter を上げたら `fvm dart --version` に合わせる
 - CLI の実行ファイル: `fvm dart compile exe packages/version_checker_cli/bin/version_checker.dart -o version_checker`
 - GUI のビルド: `fvm flutter build macos|linux|windows`（各 OS の上でしかビルドできない）
 
